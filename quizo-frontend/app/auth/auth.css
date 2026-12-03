@@ -1,0 +1,152 @@
+/* Quizo Login & Sign Up Screen Styles (crisp white canvas + clean white inputs) */
+
+/* Smooth gentle entrance when switching between Login and Sign Up */
+@keyframes authViewIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-view-animate {
+  animation: authViewIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Field group label: #33415C by default, transitions to #1E3A8A when focused (stays #33415C on error) */
+.auth-field-label {
+  color: #33415c;
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: color 180ms ease;
+}
+
+.auth-field-group:focus-within:not(.has-error) .auth-field-label {
+  color: #0a1d4d;
+}
+
+/* Pure white rounded input box with crisp visible border & vertical divider */
+.auth-field {
+  background-color: #ffffff;
+  border: 1.5px solid #d5dfec;
+  border-radius: 16px;
+  min-height: 54px;
+  box-shadow: 0 2px 8px rgba(15, 36, 84, 0.04);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.auth-field.is-filled {
+  border-color: #9cb4dc;
+}
+
+.auth-field.is-success {
+  border-color: #22a06b;
+}
+
+.auth-field.is-error {
+  border-color: #e5484d;
+  background-color: #fff5f5;
+}
+
+.auth-field:focus-within {
+  border-color: #143c8c;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(20, 60, 140, 0.1);
+}
+
+.auth-field.is-error:focus-within {
+  border-color: #e5484d;
+  background-color: #fff5f5;
+  box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.14);
+}
+
+.auth-field-icon {
+  color: #163266;
+  transition: color 180ms ease;
+}
+
+.auth-field:focus-within .auth-field-icon {
+  color: #0e3278;
+}
+
+.auth-field.is-error .auth-field-icon {
+  color: #e5484d;
+}
+
+.auth-field-divider {
+  background-color: #dbe3ef;
+}
+
+.auth-input {
+  color: #0f1f4d;
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.auth-input::placeholder {
+  color: #7a869a;
+  font-weight: 400;
+}
+
+/* Full-width deep midnight navy pill CTA */
+.auth-primary-btn {
+  height: 54px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #102a6b 0%, #07163b 100%);
+  box-shadow: 0 8px 20px rgba(7, 22, 59, 0.34);
+  transition:
+    transform 150ms ease,
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.auth-primary-btn:disabled {
+  cursor: not-allowed;
+}
+
+.auth-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.auth-primary-btn:active:not(:disabled) {
+  filter: brightness(0.92);
+  transform: scale(0.985);
+  box-shadow: 0 4px 12px rgba(14, 50, 120, 0.22);
+}
+
+/* Rounded-square white social buttons (Google & Apple) */
+.auth-social-btn {
+  width: 56px;
+  height: 52px;
+  border-radius: 14px;
+  border: 1.5px solid #e3eaf4;
+  background-color: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 36, 84, 0.06);
+  transition:
+    border-color 160ms ease,
+    transform 140ms ease,
+    box-shadow 160ms ease;
+}
+
+.auth-social-btn:hover {
+  border-color: #b7c9e6;
+  box-shadow: 0 6px 14px rgba(15, 36, 84, 0.1);
+}
+
+.auth-social-btn:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-view-animate,
+  .auth-field-label {
+    animation: none;
+    transition: none;
+  }
+}

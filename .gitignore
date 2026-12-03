@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+
+# Next.js & build outputs
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & secret files (never commit credentials or tokens)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Cloud & local tool metadata
+.neon
+.netlify
+.netlify-stage/
+.vercel
+
+# Local runtime databases & user data
+quizo-backend/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated mobile binaries & Android build artifacts
+*.apk
+*.aab
+*.ipa
+.gradle/
+local.properties
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.tmp/
+
+# IDE & OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

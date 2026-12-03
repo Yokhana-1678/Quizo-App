@@ -1,26 +1,414 @@
 @import "tailwindcss";
 
+/* Support class-based dark mode alongside Tailwind v4 utilities */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Surfaces (Light Mode) */
+  --token-canvas: #faf8f3;
+  --token-surface: #ffffff;
+  --token-subtle: #f3f2ed;
+  --token-elevated: #ffffff;
+  --token-auth: #edf3fc;
+  --token-frame-backdrop: #eceae3;
+  --token-border-subtle: #e6e4de;
+  --token-border-strong: #cbd5e1;
+
+  /* Typography */
+  --token-ink: #071533;
+  --token-ink-secondary: #4e5b73;
+  --token-ink-muted: #7a869a;
+
+  /* Adaptive Brand & UI Tokens (Deeper Midnight Navy + Quizo Orange + Soft Blue) */
+  --token-brand-navy: #0a1d4d;
+  --token-brand-blue: #0d2666;
+  --token-brand-ink: #071533;
+  --token-brand-ink-soft: rgba(7, 21, 51, 0.86);
+  --token-brand-link: #0a1d4d;
+  --token-brand-link-blue: #0d2666;
+  --token-brand-orange: #ff7a00;
+  --token-brand-orange-soft: #fff3e6;
+  --token-brand-lime: #ff7a00;
+  --token-brand-lime-hover: #ea6c00;
+  --token-brand-lime-soft: #dce8fb;
+  --token-brand-lime-ink: #ffffff;
+
+  /* Splash & Brand Card Motifs */
+  --token-blob-a: #d8e7fc;
+  --token-blob-b: #c2daf9;
+  --token-blob-dot: #b9d4f7;
+  --token-blob-dot-soft: #cfe2fb;
+  --token-card-back: #d6e6ff;
+  --token-card-back-border: #a9c7f8;
+  --token-card-front: #ffffff;
+
+  /* Home UI */
+  --token-home-peach: #fff3e5;
+  --token-home-sage: #edf4dc;
+  --token-home-orange: #ff7a00;
+  --token-home-orange-hover: #ea6c00;
+
+  /* Action & Interactive States (Deep Midnight Navy replacing old dark purple) */
+  --token-action-primary: #0a1d4d;
+  --token-action-primary-hover: #061336;
+  --token-action-plum: #0a1d4d;
+  --token-action-plum-hover: #061336;
+  --token-action-plum-ink: #ffffff;
+  --token-action-fab-ink: #ff7a00;
+  --token-nav-active: #0a1d4d;
+  --token-choice-active-border: #0a1d4d;
+  --token-choice-active-bg: #eaf1fd;
+  --token-poll-lead-bg: rgba(22, 163, 74, 0.22);
+  --token-poll-medium-bg: rgba(245, 130, 13, 0.2);
+  --token-switch-off: #cbd5e1;
+  --token-input-bg: #ffffff;
+  --token-input-border: #d0d9e6;
+  --token-input-focus-bg: #ffffff;
+  --token-input-focus-border: #0a1d4d;
+  --token-input-focus-ring: rgba(10, 29, 77, 0.14);
+
+  /* Pastel Card & Badge Tints */
+  --token-tint-blue: #e4f1fe;
+  --token-tint-mint: #e1f7e7;
+  --token-tint-lavender: #ede9fe;
+  --token-tint-amber: #fef3c7;
+  --token-badge-lime-ink: #0a1d4d;
+  --token-badge-navy-bg: #dce8fb;
+  --token-badge-navy-ink: #0a1d4d;
+  --token-badge-orange-ink: #b85700;
+  --token-badge-info-ink: #0a1d4d;
+  --token-badge-purple-ink: #5b21b6;
+  --token-podium-2-bg: #dce8ff;
+  --token-podium-2-ink: #0a1d4d;
+  --token-podium-3-bg: #fff3e6;
+  --token-podium-3-ink: #b85700;
+
+  /* Semantic States */
+  --token-success: #15803d;
+  --token-success-bg: #dcfce7;
+  --token-error: #dc2626;
+  --token-error-bg: #fee2e2;
+  --token-warning: #d97706;
+  --token-warning-bg: #fef3c7;
+  --token-info: #2563eb;
+  --token-info-bg: #dbeafe;
+
+  /* Shadows */
+  --elevation-card: 0 2px 12px rgba(17, 42, 92, 0.05);
+  --elevation-float: 0 10px 28px rgba(17, 42, 92, 0.12);
+}
+
+.dark {
+  --token-canvas: #0d111c;
+  --token-surface: #161c2e;
+  --token-subtle: #1f273d;
+  --token-elevated: #1b2236;
+  --token-auth: #0d111c;
+  --token-frame-backdrop: #070a12;
+  --token-border-subtle: #27314a;
+  --token-border-strong: #394669;
+
+  --token-ink: #f8fafc;
+  --token-ink-secondary: #a7b3c9;
+  --token-ink-muted: #76839e;
+
+  --token-brand-navy: #3b6fd8;
+  --token-brand-blue: #4f86f7;
+  --token-brand-ink: #ffffff;
+  --token-brand-ink-soft: #cbd5e1;
+  --token-brand-link: #9ae600;
+  --token-brand-link-blue: #60a5fa;
+  --token-brand-orange: #fb923c;
+  --token-brand-orange-soft: rgba(245, 130, 13, 0.16);
+  --token-brand-lime: #9ae600;
+  --token-brand-lime-hover: #8ad000;
+  --token-brand-lime-soft: rgba(148, 226, 0, 0.15);
+  --token-brand-lime-ink: #11181c;
+
+  --token-blob-a: rgba(27, 43, 75, 0.45);
+  --token-blob-b: rgba(27, 43, 75, 0.4);
+  --token-blob-dot: rgba(30, 58, 138, 0.3);
+  --token-blob-dot-soft: rgba(30, 58, 138, 0.3);
+  --token-card-back: rgba(23, 37, 84, 0.7);
+  --token-card-back-border: rgba(96, 165, 250, 0.4);
+  --token-card-front: #1b2236;
+
+  --token-home-peach: rgba(255, 122, 0, 0.14);
+  --token-home-sage: rgba(148, 226, 0, 0.12);
+  --token-home-orange: #ff8a1f;
+  --token-home-orange-hover: #f57a0a;
+
+  --token-action-primary: #3b6fd8;
+  --token-action-primary-hover: #2f60c4;
+  --token-action-plum: #9ae600;
+  --token-action-plum-hover: #8ad000;
+  --token-action-plum-ink: #11181c;
+  --token-action-fab-ink: #11181c;
+  --token-nav-active: #9ae600;
+  --token-choice-active-border: #9ae600;
+  --token-choice-active-bg: rgba(154, 230, 0, 0.12);
+  --token-poll-lead-bg: rgba(34, 197, 94, 0.24);
+  --token-poll-medium-bg: rgba(251, 146, 60, 0.22);
+  --token-switch-off: #2f3a56;
+  --token-input-bg: #1c253d;
+  --token-input-border: #3c507f;
+  --token-input-focus-bg: #222d4a;
+  --token-input-focus-border: #9ae600;
+  --token-input-focus-ring: rgba(154, 230, 0, 0.22);
+
+  --token-tint-blue: rgba(56, 189, 248, 0.14);
+  --token-tint-mint: rgba(34, 197, 94, 0.14);
+  --token-tint-lavender: rgba(167, 139, 250, 0.15);
+  --token-tint-amber: rgba(251, 191, 36, 0.15);
+  --token-badge-lime-ink: #a9f522;
+  --token-badge-navy-bg: #23335a;
+  --token-badge-navy-ink: #c5d8ff;
+  --token-badge-orange-ink: #fdba74;
+  --token-badge-info-ink: #93c5fd;
+  --token-badge-purple-ink: #ddd6fe;
+  --token-podium-2-bg: #23335a;
+  --token-podium-2-ink: #c5d8ff;
+  --token-podium-3-bg: rgba(245, 130, 13, 0.16);
+  --token-podium-3-ink: #fdba74;
+
+  --token-success: #4ade80;
+  --token-success-bg: rgba(34, 197, 94, 0.18);
+  --token-error: #f87171;
+  --token-error-bg: rgba(239, 68, 68, 0.18);
+  --token-warning: #fbbf24;
+  --token-warning-bg: rgba(245, 158, 11, 0.18);
+  --token-info: #60a5fa;
+  --token-info-bg: rgba(59, 130, 246, 0.18);
+
+  --elevation-card: 0 2px 14px rgba(0, 0, 0, 0.35);
+  --elevation-float: 0 12px 30px rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--token-canvas);
+  --color-surface: var(--token-surface);
+  --color-subtle: var(--token-subtle);
+  --color-elevated: var(--token-elevated);
+  --color-auth: var(--token-auth);
+  --color-frame-backdrop: var(--token-frame-backdrop);
+  --color-border-subtle: var(--token-border-subtle);
+  --color-border-strong: var(--token-border-strong);
+
+  --color-ink: var(--token-ink);
+  --color-ink-secondary: var(--token-ink-secondary);
+  --color-ink-muted: var(--token-ink-muted);
+
+  --color-brand-navy: var(--token-brand-navy);
+  --color-brand-blue: var(--token-brand-blue);
+  --color-brand-ink: var(--token-brand-ink);
+  --color-brand-ink-soft: var(--token-brand-ink-soft);
+  --color-brand-link: var(--token-brand-link);
+  --color-brand-link-blue: var(--token-brand-link-blue);
+  --color-brand-orange: var(--token-brand-orange);
+  --color-brand-orange-soft: var(--token-brand-orange-soft);
+  --color-brand-lime: var(--token-brand-lime);
+  --color-brand-lime-hover: var(--token-brand-lime-hover);
+  --color-brand-lime-soft: var(--token-brand-lime-soft);
+  --color-brand-lime-ink: var(--token-brand-lime-ink);
+
+  --color-blob-a: var(--token-blob-a);
+  --color-blob-b: var(--token-blob-b);
+  --color-blob-dot: var(--token-blob-dot);
+  --color-blob-dot-soft: var(--token-blob-dot-soft);
+  --color-card-back: var(--token-card-back);
+  --color-card-back-border: var(--token-card-back-border);
+  --color-card-front: var(--token-card-front);
+  --color-home-peach: var(--token-home-peach);
+  --color-home-sage: var(--token-home-sage);
+  --color-home-orange: var(--token-home-orange);
+  --color-home-orange-hover: var(--token-home-orange-hover);
+
+  --color-action-primary: var(--token-action-primary);
+  --color-action-primary-hover: var(--token-action-primary-hover);
+  --color-action-plum: var(--token-action-plum);
+  --color-action-plum-hover: var(--token-action-plum-hover);
+  --color-action-plum-ink: var(--token-action-plum-ink);
+  --color-action-fab-ink: var(--token-action-fab-ink);
+  --color-nav-active: var(--token-nav-active);
+  --color-choice-active-border: var(--token-choice-active-border);
+  --color-choice-active-bg: var(--token-choice-active-bg);
+  --color-poll-lead-bg: var(--token-poll-lead-bg);
+  --color-poll-medium-bg: var(--token-poll-medium-bg);
+  --color-switch-off: var(--token-switch-off);
+  --color-input-focus-border: var(--token-input-focus-border);
+
+  --color-tint-blue: var(--token-tint-blue);
+  --color-tint-mint: var(--token-tint-mint);
+  --color-tint-lavender: var(--token-tint-lavender);
+  --color-tint-amber: var(--token-tint-amber);
+  --color-badge-lime-ink: var(--token-badge-lime-ink);
+  --color-badge-navy-bg: var(--token-badge-navy-bg);
+  --color-badge-navy-ink: var(--token-badge-navy-ink);
+  --color-badge-orange-ink: var(--token-badge-orange-ink);
+  --color-badge-info-ink: var(--token-badge-info-ink);
+  --color-badge-purple-ink: var(--token-badge-purple-ink);
+  --color-podium-2-bg: var(--token-podium-2-bg);
+  --color-podium-2-ink: var(--token-podium-2-ink);
+  --color-podium-3-bg: var(--token-podium-3-bg);
+  --color-podium-3-ink: var(--token-podium-3-ink);
+
+  --color-state-success: var(--token-success);
+  --color-state-success-bg: var(--token-success-bg);
+  --color-state-error: var(--token-error);
+  --color-state-error-bg: var(--token-error-bg);
+  --color-state-warning: var(--token-warning);
+  --color-state-warning-bg: var(--token-warning-bg);
+  --color-state-info: var(--token-info);
+  --color-state-info-bg: var(--token-info-bg);
+
+  --shadow-card: var(--elevation-card);
+  --shadow-float: var(--elevation-float);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Base mobile rules: no horizontal overflow, smooth tap feedback */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--token-canvas);
+  color: var(--token-ink);
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Reusable input styling without variant utility conflicts */
+.quizo-input-wrap {
+  background-color: var(--token-input-bg);
+  border-color: var(--token-input-border);
+  box-shadow: 0 1px 2px rgba(15, 31, 77, 0.03);
+}
+.quizo-input-wrap:focus-within {
+  background-color: var(--token-input-focus-bg);
+  border-color: var(--token-input-focus-border);
+  box-shadow: 0 0 0 4px var(--token-input-focus-ring);
+}
+.quizo-input-wrap-error {
+  background-color: var(--token-error-bg);
+  border-color: var(--token-error);
+}
+.quizo-input-wrap-error:focus-within {
+  background-color: var(--token-input-focus-bg);
+  border-color: var(--token-error);
+  box-shadow: 0 0 0 3.5px rgba(220, 38, 38, 0.18);
+}
+
+.quizo-input-field {
+  color: var(--token-ink);
+  font-weight: 600;
+}
+.quizo-input-field::placeholder {
+  color: var(--token-ink-secondary);
+  font-weight: 500;
+}
+
+.quizo-lime-input {
+  color: #14171f;
+  font-weight: 500;
+}
+.quizo-lime-input::placeholder {
+  color: #8a94a6;
+  font-weight: 400;
+}
+
+.quizo-code-lime {
+  background-color: #ffffff;
+  color: #14171f;
+  border-color: rgba(255, 255, 255, 0.85);
+}
+.quizo-code-lime::placeholder {
+  color: #8a94a6;
+}
+.quizo-code-lime:focus {
+  border-color: #1d112d;
+  box-shadow: 0 0 0 2px rgba(29, 17, 45, 0.2);
+}
+.quizo-code-surface {
+  background-color: var(--token-surface);
+  color: var(--token-ink);
+  border-color: var(--token-border-subtle);
+}
+.quizo-code-surface::placeholder {
+  color: var(--token-ink-muted);
+}
+.quizo-code-surface:focus {
+  border-color: var(--token-input-focus-border);
+  box-shadow: 0 0 0 2px var(--token-input-focus-ring);
+}
+.quizo-code-error {
+  border-color: var(--token-error) !important;
+}
+
+/* Safe area helper classes for notched Android/iOS screens */
+.safe-top {
+  padding-top: max(18px, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+/* Tabular numbers for timers, scores, ranks, and 6-digit codes */
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars cleanly on horizontal swipe containers */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle micro-animations (150-250ms UI transitions & confetti) */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes pulseWarning {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translateY(-16px) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(220px) rotate(540deg);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-warn-pulse {
+  animation: pulseWarning 700ms ease-in-out infinite;
+}
+
+.animate-confetti {
+  animation: confettiFall 2.1s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 }

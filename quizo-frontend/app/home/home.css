@@ -1,0 +1,110 @@
+/* Scoped Quizo Home Screen Styles (Navy + Orange + Soft Blue + White + Warm Cream) */
+
+.home-canvas {
+  background-color: #f7f5ef;
+  color: #0f1f4d;
+}
+
+.home-card {
+  background-color: #ffffff;
+  border: 1px solid #e3e8f2;
+  border-radius: 20px;
+  box-shadow: 0 4px 16px rgba(30, 58, 138, 0.06);
+}
+
+/* Highlighted 6-digit Session Code Boxes */
+.home-code-box {
+  background-color: #eaf1fd;
+  border: 2px solid #1e3a8a;
+  border-radius: 14px;
+  color: #0f1f4d;
+  box-shadow: 0 4px 10px rgba(30, 58, 138, 0.1);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 150ms ease;
+}
+
+.home-code-box::placeholder {
+  color: #7a869a;
+}
+
+.home-code-box.is-filled {
+  background-color: #eaf1fd;
+  border-color: #1e3a8a;
+  color: #0f1f4d;
+}
+
+.home-code-box:focus {
+  border-color: #f59e0b;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+}
+
+.home-code-box.is-error {
+  border-color: #e5484d;
+  background-color: #fff5f5;
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.14);
+}
+
+/* Highlighted Username & Roll Number fields (52px tall, 2px #93B0E6 border, 14px radius) */
+.home-field-wrap {
+  height: 52px;
+  background-color: #ffffff;
+  border: 2px solid #93b0e6;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(30, 58, 138, 0.08);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.home-field-wrap:focus-within {
+  border-color: #1e3a8a;
+  box-shadow: 0 0 0 4px rgba(30, 58, 138, 0.12);
+}
+
+.home-field-input {
+  color: #0f1f4d;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.home-field-input::placeholder {
+  color: #7a869a;
+  font-weight: 400;
+}
+
+/* Primary Orange Join CTA (56px tall, 17px bold, soft orange shadow, darker press) */
+.home-join-btn {
+  height: 56px;
+  background: linear-gradient(135deg, #ff840a 0%, #f57200 100%);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(245, 114, 0, 0.34);
+  transition:
+    transform 150ms ease,
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.home-join-btn:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.home-join-btn:active:not(:disabled) {
+  filter: brightness(0.86);
+  transform: scale(0.985);
+  box-shadow: 0 4px 12px rgba(245, 114, 0, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-code-box,
+  .home-field-wrap,
+  .home-join-btn {
+    transition: none;
+  }
+}

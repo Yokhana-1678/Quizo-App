@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# netlify
+.netlify
+
+# capacitor android build artifacts
+/android/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

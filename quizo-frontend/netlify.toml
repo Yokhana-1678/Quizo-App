@@ -1,0 +1,21 @@
+[build]
+  command = "npm run build"
+  publish = "out"
+
+# Same-origin proxy to Neon Functions API (eliminates CORS & mobile carrier DNS issues on QR scans)
+[[redirects]]
+  from = "/api/*"
+  to = "https://br-purple-snow-bigxx7g7-quizoapi.compute.c-5.ap-southeast-1.aws.neon.tech/api/:splat"
+  status = 200
+  force = true
+
+# Ensure PWA service worker always checks for updates cleanly
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"

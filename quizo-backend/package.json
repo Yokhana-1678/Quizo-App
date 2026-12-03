@@ -1,0 +1,21 @@
+{
+  "name": "quizo-backend",
+  "version": "1.0.0",
+  "description": "Quizo Quiz & Live Poll REST API Backend (Node.js)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:migrate": "node src/db/migrate.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19",
+    "@neon/functions": "^0.11.0",
+    "pg": "^8.23.1"
+  }
+}

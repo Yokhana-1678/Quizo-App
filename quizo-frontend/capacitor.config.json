@@ -1,0 +1,12 @@
+{
+  "appId": "com.quizo.app",
+  "appName": "Quizo",
+  "webDir": "out",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#F7F5EF"
+  }
+}
