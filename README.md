@@ -6,6 +6,8 @@ Quizo is an interactive quiz and polling application designed to make learning, 
 
 - **Live Web App (Netlify):** https://quizo-app-live.netlify.app
 - **Repository:** https://github.com/Yokhana-1678/Quizo-App
+- Direct Phone Download (GitHub): https://github.com/Yokhana-1678/Quizo-App/raw/main/Quizo.apk
+- login Authentication: (https://quizo-app-live.netlify.app/auth/?tab=login
 
 ---
 ## App Features
