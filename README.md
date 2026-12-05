@@ -1,11 +1,25 @@
 # Quizo — Learn. Play. Excel.
 
-**Quizo** is a cross-platform interactive **Quiz, Live Poll, Daily Challenge & Quiz Battle** application built with **Next.js (App Router)**, **Capacitor (Android APK)**, **Firebase Authentication & Cloud Firestore**, **Neon Postgres & Neon Functions**, and **Resend** for secure 4-digit OTP password reset emails.
+ Quizo – Interactive Quiz & Poll Platform
+
+Quizo is an interactive quiz and polling application designed to make learning, knowledge sharing, and assessments more engaging. It provides users with a platform to create quizzes, participate in quizzes, explore topics, and track their performance.
 
 - **Live Web App (Netlify):** https://quizo-app-live.netlify.app
 - **Repository:** https://github.com/Yokhana-1678/Quizo-App
 
 ---
+## App Features
+
+- User Authentication – Secure user login and registration.
+- Create Quiz – Generate quizzes using uploaded PDFs, documents, text, images, or specific topics.
+- Create Polls – Create interactive polls and collect responses.
+- Explore Quizzes – Discover and participate in available quizzes.
+- Live Polls – Participate in real-time polling sessions.
+- Leaderboard & Rankings – Compare scores and track performance.
+- Streak Maintenance – Encourage consistent daily learning.
+- Daily Quiz Reminders – Get reminders to maintain a daily learning habit.
+- User Profile – Manage personal information and track activities.
+- Quiz History – Review previous quiz attempts and results.
 
 ## Features
 
