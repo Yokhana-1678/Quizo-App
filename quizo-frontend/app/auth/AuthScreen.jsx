@@ -374,15 +374,15 @@ export function AuthScreen({ initialMode = "login" }) {
 
   const handleSocialAuth = async (provider) => {
     if (loading || socialLoading) return;
+    // Start Firebase popup synchronously inside the user tap gesture so mobile Chrome/Safari never block it
+    const authPromise =
+      provider === "Google" ? signInWithGoogleFirebase() : signInWithAppleFirebase();
     setSocialError("");
     setSocialLoading(provider);
     triggerHaptic("light");
 
     try {
-      const authResult =
-        provider === "Google"
-          ? await signInWithGoogleFirebase()
-          : await signInWithAppleFirebase();
+      const authResult = await authPromise;
 
       // If browser blocked popup, Firebase initiated redirect flow
       if (authResult.redirected || !authResult.firebaseUser) {

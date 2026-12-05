@@ -9,6 +9,25 @@
   status = 200
   force = true
 
+# Same-origin Firebase Auth handler proxy (supports first-party OAuth on Netlify)
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://quizo-app-d280f.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/__/firebase/init.json"
+  to = "https://quizo-app-d280f.firebaseapp.com/__/firebase/init.json"
+  status = 200
+  force = true
+
+# Allow Firebase Google Sign-In popup window.opener handshake across Chrome/Safari
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+
 # Ensure PWA service worker always checks for updates cleanly
 [[headers]]
   for = "/sw.js"

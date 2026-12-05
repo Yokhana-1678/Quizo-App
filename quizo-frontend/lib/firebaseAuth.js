@@ -1,7 +1,6 @@
 import {
   getRedirectResult,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
 } from "firebase/auth";
 import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
@@ -46,7 +45,7 @@ export function formatFirebaseAuthError(err, providerLabel = "Google") {
     case "auth/cancelled-popup-request":
       return "Another sign-in window is already open. Please finish or close it first.";
     case "auth/popup-blocked":
-      return "Your browser blocked the sign-in popup. Redirecting to continue sign-in...";
+      return `Your browser blocked the ${providerLabel} sign-in window. Please allow popups for this site and tap Continue with ${providerLabel} again.`;
     case "auth/operation-not-allowed":
       return `${providerLabel} Sign-In is not enabled in Firebase Console yet. Enable it under Authentication → Sign-in method.`;
     case "auth/unauthorized-domain":
@@ -170,49 +169,26 @@ export async function getFirestoreUserProfile(uid) {
 
 /**
  * Starts real Google Authentication via Firebase Auth.
- * Uses popup flow on desktop/mobile web and automatically falls back to redirect if popups are blocked.
+ * IMPORTANT: Calls signInWithPopup synchronously inside the user tap/click gesture
+ * (without awaiting setPersistence first) so mobile Chrome/Safari do not block the popup
+ * or fall back to cross-origin signInWithRedirect (which fails under storage partitioning).
  */
-export async function signInWithGoogleFirebase() {
-  await ensureAuthPersistence();
-  try {
-    const credential = await signInWithPopup(auth, googleProvider);
-    return {
-      redirected: false,
-      firebaseUser: credential.user,
-    };
-  } catch (err) {
-    if (err?.code === "auth/popup-blocked") {
-      await signInWithRedirect(auth, googleProvider);
-      return {
-        redirected: true,
-        firebaseUser: null,
-      };
-    }
-    throw err;
-  }
+export function signInWithGoogleFirebase() {
+  return signInWithPopup(auth, googleProvider).then((credential) => ({
+    redirected: false,
+    firebaseUser: credential.user,
+  }));
 }
 
 /**
  * Starts real Apple Authentication via Firebase Auth (requires Apple Sign-In configured in Firebase Console).
+ * Calls signInWithPopup synchronously inside the tap gesture.
  */
-export async function signInWithAppleFirebase() {
-  await ensureAuthPersistence();
-  try {
-    const credential = await signInWithPopup(auth, appleProvider);
-    return {
-      redirected: false,
-      firebaseUser: credential.user,
-    };
-  } catch (err) {
-    if (err?.code === "auth/popup-blocked") {
-      await signInWithRedirect(auth, appleProvider);
-      return {
-        redirected: true,
-        firebaseUser: null,
-      };
-    }
-    throw err;
-  }
+export function signInWithAppleFirebase() {
+  return signInWithPopup(auth, appleProvider).then((credential) => ({
+    redirected: false,
+    firebaseUser: credential.user,
+  }));
 }
 
 /**

@@ -2,8 +2,11 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import {
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
   OAuthProvider,
   setPersistence,
 } from "firebase/auth";
@@ -26,7 +29,24 @@ export const firebaseConfig = {
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // Firebase Authentication & Cloud Firestore instances
-export const auth = getAuth(app);
+// Explicitly configure IndexedDB + localStorage persistence and popup/redirect resolver
+// so mobile browsers keep user gesture activation and persistent sessions reliably.
+function createFirebaseAuth(firebaseApp) {
+  if (typeof window === "undefined") {
+    return getAuth(firebaseApp);
+  }
+  try {
+    return initializeAuth(firebaseApp, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    // Already initialized (e.g. during Next.js Fast Refresh)
+    return getAuth(firebaseApp);
+  }
+}
+
+export const auth = createFirebaseAuth(app);
 export const db = getFirestore(app);
 
 // Google Auth Provider configured for account selection + profile/email scopes
