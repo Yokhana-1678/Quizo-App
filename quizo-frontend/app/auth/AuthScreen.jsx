@@ -185,7 +185,7 @@ function SocialAuthRow({ dividerText, onSelect, loadingProvider, disabled, error
           disabled={disabled}
           aria-label="Continue with Google"
           aria-busy={isGoogleLoading}
-          className="auth-social-btn flex cursor-pointer items-center justify-center disabled:cursor-not-allowed disabled:opacity-60"
+          className="auth-social-btn flex items-center justify-center enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isGoogleLoading ? (
             <Loader2 className="h-5 w-5 animate-spin text-[#0B2252]" aria-hidden="true" />
@@ -217,7 +217,7 @@ function SocialAuthRow({ dividerText, onSelect, loadingProvider, disabled, error
           disabled={disabled}
           aria-label="Continue with Apple"
           aria-busy={isAppleLoading}
-          className="auth-social-btn flex cursor-pointer items-center justify-center text-[#0B2252] disabled:cursor-not-allowed disabled:opacity-60"
+          className="auth-social-btn flex items-center justify-center text-[#0B2252] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isAppleLoading ? (
             <Loader2 className="h-5 w-5 animate-spin text-[#0B2252]" aria-hidden="true" />

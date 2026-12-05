@@ -314,7 +314,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-5 flex h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[16px] font-bold tracking-[-0.01em] text-white shadow-[0_10px_24px_rgba(10,33,84,0.28)] transition hover:brightness-110 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-70"
+                  className="mt-5 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[16px] font-bold tracking-[-0.01em] text-white shadow-[0_10px_24px_rgba(10,33,84,0.28)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading ? (
                     <>
@@ -345,7 +345,7 @@ export default function ForgotPasswordPage() {
                   triggerHaptic("light");
                   router.push("/auth?tab=login");
                 }}
-                className="flex h-[54px] w-full cursor-pointer items-center justify-center rounded-full border border-[#C8D7EA] bg-white px-6 text-[16px] font-bold tracking-[-0.01em] text-[#0B1B3F] shadow-[0_2px_8px_rgba(11,27,63,0.04)] transition hover:border-[#A9C2E3] hover:bg-[#F8FAFE] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex h-[54px] w-full items-center justify-center rounded-full border border-[#C8D7EA] bg-white px-6 text-[16px] font-bold tracking-[-0.01em] text-[#0B1B3F] shadow-[0_2px_8px_rgba(11,27,63,0.04)] transition hover:border-[#A9C2E3] hover:bg-[#F8FAFE] active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Back to Login
               </button>
@@ -403,7 +403,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
                   <span>{loading ? "Verifying..." : "Verify & Continue"}</span>
@@ -454,7 +454,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-1 flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-70"
+                  className="mt-1 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
                   <span>{loading ? "Saving..." : "Save New Password"}</span>
