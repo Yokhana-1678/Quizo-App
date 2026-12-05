@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,7 +18,15 @@ import {
 import { MobileShell } from "@/components/MobileShell";
 import { QuizoLogo } from "@/components/QuizoLogo";
 import { useToast } from "@/components/ToastProvider";
+import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 import { authApi } from "@/lib/api";
+import {
+  extractFirebaseUserProfile,
+  formatFirebaseAuthError,
+  signInWithAppleFirebase,
+  signInWithGoogleFirebase,
+  upsertFirestoreUserProfile,
+} from "@/lib/firebaseAuth";
 import { playSound, triggerHaptic } from "@/lib/device";
 import "./auth.css";
 
@@ -158,7 +166,10 @@ function AuthField({
 }
 
 /** Rounded-square Google & Apple social auth row matching the reference screens */
-function SocialAuthRow({ dividerText, onSelect }) {
+function SocialAuthRow({ dividerText, onSelect, loadingProvider, disabled, errorMessage }) {
+  const isGoogleLoading = loadingProvider === "Google";
+  const isAppleLoading = loadingProvider === "Apple";
+
   return (
     <div className="mt-6 w-full">
       <div className="flex items-center gap-3">
@@ -171,40 +182,62 @@ function SocialAuthRow({ dividerText, onSelect }) {
         <button
           type="button"
           onClick={() => onSelect("Google")}
+          disabled={disabled}
           aria-label="Continue with Google"
-          className="auth-social-btn flex cursor-pointer items-center justify-center"
+          aria-busy={isGoogleLoading}
+          className="auth-social-btn flex cursor-pointer items-center justify-center disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <svg viewBox="0 0 24 24" className="h-5.5 w-5.5" aria-hidden="true">
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.2-4.9 9.2-7.4 0-.5-.1-.9-.1-1.3H12z"
-            />
-            <path
-              fill="#34A853"
-              d="M3.5 7.3l3.2 2.4C7.6 7.8 9.6 6.4 12 6.4c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 8.3 2.4 5.1 4.5 3.5 7.3z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M12 21.6c2.5 0 4.7-.8 6.3-2.3l-3-2.4c-.8.6-1.9 1-3.3 1-2.5 0-4.7-1.7-5.5-4l-3.3 2.5C4.9 19.5 8.2 21.6 12 21.6z"
-            />
-            <path
-              fill="#4285F4"
-              d="M21.1 12.9H12v-2.7h9.2c.1.5.1 1 .1 1.7 0 2.5-.9 5.5-3 7.4l-3-2.4c.9-.6 1.6-1.5 1.9-2.8H12v-1.2h9.1z"
-            />
-          </svg>
+          {isGoogleLoading ? (
+            <Loader2 className="h-5 w-5 animate-spin text-[#0B2252]" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-5.5 w-5.5" aria-hidden="true">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.2-4.9 9.2-7.4 0-.5-.1-.9-.1-1.3H12z"
+              />
+              <path
+                fill="#34A853"
+                d="M3.5 7.3l3.2 2.4C7.6 7.8 9.6 6.4 12 6.4c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 8.3 2.4 5.1 4.5 3.5 7.3z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M12 21.6c2.5 0 4.7-.8 6.3-2.3l-3-2.4c-.8.6-1.9 1-3.3 1-2.5 0-4.7-1.7-5.5-4l-3.3 2.5C4.9 19.5 8.2 21.6 12 21.6z"
+              />
+              <path
+                fill="#4285F4"
+                d="M21.1 12.9H12v-2.7h9.2c.1.5.1 1 .1 1.7 0 2.5-.9 5.5-3 7.4l-3-2.4c.9-.6 1.6-1.5 1.9-2.8H12v-1.2h9.1z"
+              />
+            </svg>
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => onSelect("Apple")}
+          disabled={disabled}
           aria-label="Continue with Apple"
-          className="auth-social-btn flex cursor-pointer items-center justify-center text-[#0B2252]"
+          aria-busy={isAppleLoading}
+          className="auth-social-btn flex cursor-pointer items-center justify-center text-[#0B2252] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <svg viewBox="0 0 24 24" className="h-5.5 w-5.5 fill-current" aria-hidden="true">
-            <path d="M16.365 1.43c0 1.14-.465 2.22-1.22 3.01-.78.81-2.06 1.44-3.15 1.35-.14-1.1.4-2.26 1.15-3.03.8-.83 2.13-1.43 3.22-1.33zM20.5 17.16c-.36.83-.79 1.59-1.28 2.29-.67.95-1.22 1.61-1.64 1.98-.66.6-1.36.91-2.12.93-.54 0-1.19-.15-1.96-.46-.77-.31-1.48-.46-2.13-.46-.68 0-1.41.15-2.18.46-.78.31-1.4.47-1.88.49-.72.03-1.44-.29-2.16-.96-.46-.4-1.03-1.09-1.72-2.07-.74-1.05-1.35-2.27-1.83-3.66-.51-1.5-.77-2.95-.77-4.35 0-1.61.39-2.95 1.18-4.01.78-1.06 1.79-1.61 3.03-1.64.6 0 1.39.18 2.38.55.98.37 1.62.55 1.9.55.21 0 .9-.22 2.08-.65 1.11-.4 2.05-.56 2.82-.5 2.09.17 3.66.99 4.71 2.47-1.87 1.13-2.79 2.71-2.77 4.74.02 1.58.59 2.9 1.72 3.94.51.49 1.11.87 1.79 1.14-.14.42-.3.84-.47 1.24z" />
-          </svg>
+          {isAppleLoading ? (
+            <Loader2 className="h-5 w-5 animate-spin text-[#0B2252]" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-5.5 w-5.5 fill-current" aria-hidden="true">
+              <path d="M16.365 1.43c0 1.14-.465 2.22-1.22 3.01-.78.81-2.06 1.44-3.15 1.35-.14-1.1.4-2.26 1.15-3.03.8-.83 2.13-1.43 3.22-1.33zM20.5 17.16c-.36.83-.79 1.59-1.28 2.29-.67.95-1.22 1.61-1.64 1.98-.66.6-1.36.91-2.12.93-.54 0-1.19-.15-1.96-.46-.77-.31-1.48-.46-2.13-.46-.68 0-1.41.15-2.18.46-.78.31-1.4.47-1.88.49-.72.03-1.44-.29-2.16-.96-.46-.4-1.03-1.09-1.72-2.07-.74-1.05-1.35-2.27-1.83-3.66-.51-1.5-.77-2.95-.77-4.35 0-1.61.39-2.95 1.18-4.01.78-1.06 1.79-1.61 3.03-1.64.6 0 1.39.18 2.38.55.98.37 1.62.55 1.9.55.21 0 .9-.22 2.08-.65 1.11-.4 2.05-.56 2.82-.5 2.09.17 3.66.99 4.71 2.47-1.87 1.13-2.79 2.71-2.77 4.74.02 1.58.59 2.9 1.72 3.94.51.49 1.11.87 1.79 1.14-.14.42-.3.84-.47 1.24z" />
+            </svg>
+          )}
         </button>
       </div>
+
+      {errorMessage && (
+        <p
+          role="alert"
+          className="mt-3 flex items-center justify-center gap-1.5 text-center text-[12px] font-medium text-[#E5484D]"
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{errorMessage}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -218,9 +251,19 @@ function SocialAuthRow({ dividerText, onSelect }) {
 export function AuthScreen({ initialMode = "login" }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { authReady, isAuthenticated, redirectError } = useFirebaseAuth();
 
   const [mode, setMode] = useState(initialMode === "register" ? "register" : "login");
   const [loading, setLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(null);
+  const [socialError, setSocialError] = useState("");
+
+  // Redirect automatically to home dashboard if a persisted Firebase/Quizo session is active
+  useEffect(() => {
+    if (authReady && isAuthenticated && !loading && !socialLoading) {
+      router.replace("/home");
+    }
+  }, [authReady, isAuthenticated, loading, socialLoading, router]);
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState("");
@@ -330,15 +373,68 @@ export function AuthScreen({ initialMode = "login" }) {
   };
 
   const handleSocialAuth = async (provider) => {
-    setLoading(true);
+    if (loading || socialLoading) return;
+    setSocialError("");
+    setSocialLoading(provider);
+    triggerHaptic("light");
+
     try {
-      await authApi.login({ email: "maya.lin@quizo.app", password: "social_login_ok" });
+      const authResult =
+        provider === "Google"
+          ? await signInWithGoogleFirebase()
+          : await signInWithAppleFirebase();
+
+      // If browser blocked popup, Firebase initiated redirect flow
+      if (authResult.redirected || !authResult.firebaseUser) {
+        return;
+      }
+
+      const firebaseUser = authResult.firebaseUser;
+      let firestoreProfile = extractFirebaseUserProfile(firebaseUser);
+      let isNewUser = false;
+      let firestoreWarning = "";
+
+      try {
+        const synced = await upsertFirestoreUserProfile(firebaseUser);
+        firestoreProfile = synced.profile;
+        isNewUser = synced.isNewUser;
+      } catch (fsErr) {
+        console.error("[Firestore] User profile write failed:", fsErr);
+        firestoreWarning = formatFirebaseAuthError(fsErr, provider);
+      }
+
+      const sessionResult = await authApi.loginWithFirebase(firebaseUser, firestoreProfile);
+      const userName = sessionResult?.user?.name || firestoreProfile?.name || "Learner";
+
       playSound("correct");
       triggerHaptic("success");
-      toast({ title: `Signed in with ${provider}`, variant: "success" });
+
+      if (firestoreWarning) {
+        toast({
+          title: `Signed in as ${userName}`,
+          description: firestoreWarning,
+          variant: "warning",
+        });
+      } else {
+        toast({
+          title: isNewUser ? `Welcome to Quizo, ${userName}!` : `Welcome back, ${userName}!`,
+          description: `Signed in with ${provider}.`,
+          variant: "success",
+        });
+      }
+
       router.replace("/home");
+    } catch (err) {
+      const message = formatFirebaseAuthError(err, provider);
+      setSocialError(message);
+      triggerHaptic("error");
+      toast({
+        title: `${provider} sign-in failed`,
+        description: message,
+        variant: "error",
+      });
     } finally {
-      setLoading(false);
+      setSocialLoading(null);
     }
   };
 
@@ -439,7 +535,7 @@ export function AuthScreen({ initialMode = "login" }) {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(socialLoading)}
                 className="auth-primary-btn mt-1 flex w-full items-center justify-center gap-2 rounded-full px-6 text-[16px] font-bold text-white disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-5 w-5 animate-spin" />}
@@ -521,7 +617,7 @@ export function AuthScreen({ initialMode = "login" }) {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(socialLoading)}
                 className="auth-primary-btn mt-2 flex w-full items-center justify-center gap-2 rounded-full px-6 text-[16px] font-bold text-white disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-5 w-5 animate-spin" />}
@@ -535,6 +631,9 @@ export function AuthScreen({ initialMode = "login" }) {
           <SocialAuthRow
             dividerText={isLogin ? "Or continue with" : "Or sign up with"}
             onSelect={handleSocialAuth}
+            loadingProvider={socialLoading}
+            disabled={loading || Boolean(socialLoading)}
+            errorMessage={socialError || redirectError}
           />
 
           {/* Bottom Account Switcher */}

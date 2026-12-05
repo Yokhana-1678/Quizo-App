@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Modal } from "@/components/Modal";
 import { SkeletonSessionCard } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
+import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 import {
   bookmarkApi,
   dailyChallengeApi,
@@ -71,9 +72,21 @@ function HomeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const { profile: firebaseProfile } = useFirebaseAuth();
   const qrScannedCode = (searchParams.get("code") || "").replace(/\D/g, "").slice(0, 6);
 
-  const [user, setUser] = useState(null);
+  const [loadedUser, setUser] = useState(null);
+  const user =
+    firebaseProfile?.uid && (!loadedUser || !loadedUser.email)
+      ? { ...(loadedUser || {}), ...firebaseProfile }
+      : firebaseProfile?.uid && loadedUser && !loadedUser.avatarUrl && firebaseProfile.avatarUrl
+        ? {
+            ...loadedUser,
+            uid: loadedUser.uid || firebaseProfile.uid,
+            avatarUrl: firebaseProfile.avatarUrl,
+            photoURL: firebaseProfile.photoURL || firebaseProfile.avatarUrl,
+          }
+        : loadedUser;
   const [sessions, setSessions] = useState([]);
   const [pausedMap, setPausedMap] = useState({});
   const [unreadCount, setUnreadCount] = useState(0);
@@ -441,7 +454,12 @@ function HomeContent() {
         <div className="animate-fade-up rounded-3xl border border-border-subtle bg-surface p-3.5 shadow-card">
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-home-peach px-3.5 py-3">
             <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={user?.name || "Quizo"} size="md" online={Boolean(user?.name)} />
+              <Avatar
+                name={user?.name || "Quizo"}
+                src={user?.avatarUrl || user?.photoURL || ""}
+                size="md"
+                online={Boolean(user?.name)}
+              />
               <div className="min-w-0">
                 <p className="text-[12px] font-medium text-ink-secondary">
                   {user?.name ? `Welcome back, ${user.name.split(" ")[0]}` : "Welcome to Quizo"}

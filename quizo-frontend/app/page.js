@@ -7,6 +7,7 @@ import { MobileShell } from "@/components/MobileShell";
 import { AuthBackdrop } from "@/components/AuthBackdrop";
 import { QuizoLogo } from "@/components/QuizoLogo";
 import { Button } from "@/components/Button";
+import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 
 /**
  * Page 1 — C-01: Splash Screen
@@ -16,8 +17,16 @@ import { Button } from "@/components/Button";
  */
 export default function SplashPage() {
   const router = useRouter();
+  const { authReady, isAuthenticated } = useFirebaseAuth();
   const [progress, setProgress] = useState(12);
   const [ready, setReady] = useState(false);
+
+  // Maintain authentication sessions when users reopen Quizo
+  useEffect(() => {
+    if (authReady && isAuthenticated) {
+      router.replace("/home");
+    }
+  }, [authReady, isAuthenticated, router]);
 
   useEffect(() => {
     const tick = setInterval(() => {

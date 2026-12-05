@@ -3,6 +3,8 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DailyReminderWatcher } from "@/components/DailyReminderWatcher";
+import { FirebaseAnalytics } from "@/components/FirebaseAnalytics";
+import { FirebaseAuthProvider } from "@/components/FirebaseAuthProvider";
 
 // Single font family matching Reference Image 4 (geometric-humanist with double-story 'a')
 const plusJakarta = Plus_Jakarta_Sans({
@@ -44,8 +46,11 @@ export default function RootLayout({ children }) {
       <body className="min-h-dvh antialiased selection:bg-[#94E200]/30">
         <ThemeProvider>
           <ToastProvider>
-            <DailyReminderWatcher />
-            {children}
+            <FirebaseAuthProvider>
+              <DailyReminderWatcher />
+              <FirebaseAnalytics />
+              {children}
+            </FirebaseAuthProvider>
           </ToastProvider>
         </ThemeProvider>
       </body>

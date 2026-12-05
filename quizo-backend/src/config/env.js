@@ -40,4 +40,7 @@ export const env = {
   EMAILJS_TEMPLATE_ID: process.env.EMAILJS_TEMPLATE_ID || "",
   EMAILJS_PUBLIC_KEY: process.env.EMAILJS_PUBLIC_KEY || "",
   EMAILJS_PRIVATE_KEY: process.env.EMAILJS_PRIVATE_KEY || "",
+  RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+  RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
+  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || "quizo-app-d280f",
 };

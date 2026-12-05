@@ -25,6 +25,7 @@ import { Modal } from "@/components/Modal";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
 import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/components/ToastProvider";
+import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 import { authApi, notificationsApi, userApi } from "@/lib/api";
 import { triggerHaptic } from "@/lib/device";
 
@@ -36,6 +37,7 @@ import { triggerHaptic } from "@/lib/device";
 export default function ProfilePage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { profile: firebaseProfile } = useFirebaseAuth();
   const {
     theme,
     setTheme,
@@ -47,7 +49,18 @@ export default function ProfilePage() {
     setPushEnabled,
   } = useTheme();
 
-  const [user, setUser] = useState(null);
+  const [loadedUser, setUser] = useState(null);
+  const user =
+    firebaseProfile?.uid && (!loadedUser || !loadedUser.email)
+      ? { ...(loadedUser || {}), ...firebaseProfile }
+      : firebaseProfile?.uid && loadedUser && !loadedUser.avatarUrl && firebaseProfile.avatarUrl
+        ? {
+            ...loadedUser,
+            uid: loadedUser.uid || firebaseProfile.uid,
+            avatarUrl: firebaseProfile.avatarUrl,
+            photoURL: firebaseProfile.photoURL || firebaseProfile.avatarUrl,
+          }
+        : loadedUser;
   const [unreadCount, setUnreadCount] = useState(0);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -148,7 +161,12 @@ export default function ProfilePage() {
         <Card padding="lg">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={user?.name || "User"} size="lg" online={Boolean(user?.id)} />
+              <Avatar
+                name={user?.name || "User"}
+                src={user?.avatarUrl || user?.photoURL || ""}
+                size="lg"
+                online={Boolean(user?.id)}
+              />
               <div className="min-w-0">
                 <h2 className="truncate text-[17px] font-bold text-ink">
                   {user?.name || "Guest User"}

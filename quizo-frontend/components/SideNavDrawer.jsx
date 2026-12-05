@@ -133,9 +133,19 @@ export function SideNavDrawer({ open, onClose, unreadCount: propUnread }) {
               className="flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-2xl border border-border-subtle bg-canvas px-3 py-2.5 shadow-[0_2px_8px_rgba(15,31,77,0.04)] transition hover:border-[#C9D6EE] active:scale-[0.99] dark:hover:border-border-strong"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10.5 w-10.5 shrink-0 items-center justify-center rounded-full bg-[#0A2558] text-[16px] font-extrabold text-white dark:bg-[#2563EB]">
-                  {initial}
-                </div>
+                {user?.avatarUrl || user?.photoURL ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl || user.photoURL}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-10.5 w-10.5 shrink-0 rounded-full object-cover ring-2 ring-surface"
+                  />
+                ) : (
+                  <div className="flex h-10.5 w-10.5 shrink-0 items-center justify-center rounded-full bg-[#0A2558] text-[16px] font-extrabold text-white dark:bg-[#2563EB]">
+                    {initial}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <p className="truncate text-[14.5px] font-extrabold leading-tight text-ink">
                     {displayName}

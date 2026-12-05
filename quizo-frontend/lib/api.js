@@ -4,6 +4,8 @@
  * Contains zero default/seed mock data — all records come strictly from user input.
  */
 
+import { signOutFirebase } from "./firebaseAuth";
+
 const DIRECT_API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "https://br-purple-snow-bigxx7g7-quizoapi.compute.c-5.ap-southeast-1.aws.neon.tech/api"
 ).replace(/\/+$/, "");
@@ -40,7 +42,6 @@ const KEYS = {
   NOTIFICATIONS: "quizo_notifications_v1",
   HISTORY: "quizo_history_v1",
   LAST_RESULT: "quizo_last_result_v1",
-  RESET_OTP: "quizo_reset_otp_v1",
 };
 
 const EMPTY_USER = {
@@ -165,15 +166,6 @@ async function withBackendFallback(backendFn, offlineFn) {
   }
 }
 
-function generateFourDigitCode() {
-  if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
-    const arr = new Uint32Array(1);
-    window.crypto.getRandomValues(arr);
-    return String(1000 + (arr[0] % 9000));
-  }
-  return String(Math.floor(1000 + Math.random() * 9000));
-}
-
 export const healthApi = {
   async check() {
     return requestBackend("/health");
@@ -258,6 +250,113 @@ export const authApi = {
     );
   },
 
+  async loginWithFirebase(firebaseUser, firestoreProfile = null) {
+    if (!firebaseUser?.uid) {
+      throw new Error("Missing authenticated Firebase user.");
+    }
+
+    const email = (firestoreProfile?.email || firebaseUser.email || "").trim().toLowerCase();
+    const name = (
+      firestoreProfile?.name ||
+      firebaseUser.displayName ||
+      (email ? email.split("@")[0] : "Quizo Learner")
+    ).trim();
+    const photoURL = firestoreProfile?.photoURL || firebaseUser.photoURL || "";
+
+    const localProfile = {
+      ...EMPTY_USER,
+      id: `fb_${firebaseUser.uid}`,
+      uid: firebaseUser.uid,
+      name,
+      email,
+      rollNo: firestoreProfile?.rollNo || "",
+      department: firestoreProfile?.department || "Learner",
+      avatarUrl: photoURL,
+      photoURL,
+    };
+
+    const idToken = await firebaseUser.getIdToken();
+
+    try {
+      const data = await requestBackend("/auth/firebase", {
+        method: "POST",
+        body: {
+          idToken,
+          uid: firebaseUser.uid,
+          name,
+          email,
+          photoURL,
+        },
+      });
+      const mergedUser = {
+        ...localProfile,
+        ...(data.user || {}),
+        uid: firebaseUser.uid,
+        avatarUrl: data.user?.avatarUrl || photoURL,
+        photoURL: data.user?.photoURL || data.user?.avatarUrl || photoURL,
+      };
+      if (data.token) writeStorage(KEYS.TOKEN, data.token);
+      writeStorage(KEYS.USER, mergedUser);
+      writeStorage(KEYS.AUTH, true);
+      writeStorage(KEYS.ONBOARDED, true);
+      return { user: mergedUser, backendSynced: true };
+    } catch (err) {
+      if (err instanceof BackendApiError && err.status !== 404) {
+        throw new Error(err.message);
+      }
+      // If backend is offline or /api/auth/firebase is not deployed yet,
+      // preserve the verified Firebase user profile without using any mock account.
+      const existingCached = readStorage(KEYS.USER, null);
+      const mergedFallback =
+        existingCached && (existingCached.uid === firebaseUser.uid || existingCached.email === email)
+          ? {
+              ...existingCached,
+              ...localProfile,
+              stats: existingCached.stats || localProfile.stats,
+            }
+          : localProfile;
+      writeStorage(KEYS.USER, mergedFallback);
+      writeStorage(KEYS.AUTH, true);
+      writeStorage(KEYS.ONBOARDED, true);
+      return { user: mergedFallback, backendSynced: false };
+    }
+  },
+
+  async syncRestoredFirebaseSession(firebaseUser, firestoreProfile = null) {
+    if (!firebaseUser?.uid) return null;
+    const cachedToken = readStorage(KEYS.TOKEN, "");
+    const cachedUser = readStorage(KEYS.USER, null);
+    const hasMatchingBackendSession =
+      Boolean(cachedToken) &&
+      cachedUser &&
+      (cachedUser.uid === firebaseUser.uid ||
+        (cachedUser.email &&
+          firebaseUser.email &&
+          cachedUser.email.toLowerCase() === firebaseUser.email.toLowerCase()));
+
+    if (hasMatchingBackendSession) {
+      const refreshed = {
+        ...cachedUser,
+        uid: firebaseUser.uid,
+        name: firestoreProfile?.name || cachedUser.name || firebaseUser.displayName || "",
+        email: firestoreProfile?.email || cachedUser.email || firebaseUser.email || "",
+        avatarUrl:
+          firestoreProfile?.photoURL || firebaseUser.photoURL || cachedUser.avatarUrl || "",
+        photoURL:
+          firestoreProfile?.photoURL || firebaseUser.photoURL || cachedUser.photoURL || "",
+      };
+      writeStorage(KEYS.USER, refreshed);
+      writeStorage(KEYS.AUTH, true);
+      return { user: refreshed, backendSynced: true };
+    }
+
+    return this.loginWithFirebase(firebaseUser, firestoreProfile);
+  },
+
+  hasStoredSession() {
+    return Boolean(readStorage(KEYS.AUTH, false) && readStorage(KEYS.USER, null)?.email);
+  },
+
   async requestPasswordReset(email) {
     const normalizedEmail = String(email || "").trim().toLowerCase();
     if (!EMAIL_REGEX.test(normalizedEmail)) {
@@ -265,27 +364,23 @@ export const authApi = {
     }
 
     return withBackendFallback(
-      () =>
-        requestBackend("/auth/forgot-password", {
+      async () => {
+        const data = await requestBackend("/auth/forgot-password", {
           method: "POST",
           body: { email: normalizedEmail },
-        }),
-      () => {
-        const code = generateFourDigitCode();
-        const expiresAt = Date.now() + 5 * 60 * 1000;
-        writeStorage(KEYS.RESET_OTP, {
-          email: normalizedEmail,
-          code,
-          expiresAt,
-          verified: false,
         });
-        return {
-          sentTo: normalizedEmail,
-          delivered: false,
-          provider: "offline-demo",
-          expiresAt,
-          demoCode: code,
-        };
+        if (!data?.delivered) {
+          throw new BackendApiError(
+            503,
+            "Email delivery service is not configured on the backend yet. Add RESEND_API_KEY or EmailJS keys to quizo-backend and redeploy."
+          );
+        }
+        return data;
+      },
+      () => {
+        throw new Error(
+          "Cannot reach the Quizo OTP service right now. Please check your connection and try again."
+        );
       }
     );
   },
@@ -303,23 +398,14 @@ export const authApi = {
           body: { email: String(email || "").trim().toLowerCase(), otp: cleanedOtp },
         }),
       () => {
-        const stored = readStorage(KEYS.RESET_OTP, null);
-        if (!stored || !stored.code) {
-          throw new Error("No active reset code found. Please request a new code.");
-        }
-        if (Date.now() > stored.expiresAt) {
-          throw new Error("This reset code has expired. Tap Resend Code to get a new one.");
-        }
-        if (cleanedOtp !== stored.code) {
-          throw new Error("Incorrect 4-digit code. Please check your email and try again.");
-        }
-        writeStorage(KEYS.RESET_OTP, { ...stored, verified: true });
-        return { verified: true };
+        throw new Error(
+          "Cannot reach the Quizo OTP verification service right now. Please try again."
+        );
       }
     );
   },
 
-  async resetPassword(newPassword, email = "") {
+  async resetPassword(newPassword, email = "", resetToken = "") {
     if (!newPassword || newPassword.length < 6) {
       throw new Error("New password must be at least 6 characters.");
     }
@@ -328,16 +414,20 @@ export const authApi = {
       () =>
         requestBackend("/auth/reset-password", {
           method: "POST",
-          body: { email: String(email || "").trim().toLowerCase(), newPassword },
+          body: {
+            email: String(email || "").trim().toLowerCase(),
+            newPassword,
+            ...(resetToken ? { resetToken } : {}),
+          },
         }),
       () => {
-        writeStorage(KEYS.RESET_OTP, null);
-        return { ok: true };
+        throw new Error("Cannot reach the Quizo server to update your password. Please try again.");
       }
     );
   },
 
   async logout() {
+    await signOutFirebase();
     return withBackendFallback(
       async () => {
         await requestBackend("/auth/logout", { method: "POST" });
@@ -358,15 +448,23 @@ export const authApi = {
 
 export const userApi = {
   async getProfile() {
+    const cached = readStorage(KEYS.USER, EMPTY_USER);
     return withBackendFallback(
       async () => {
         const profile = await requestBackend("/users/me");
         if (profile?.id) {
-          writeStorage(KEYS.USER, profile);
+          const merged = {
+            ...profile,
+            uid: profile.uid || cached?.uid || "",
+            avatarUrl: profile.avatarUrl || cached?.avatarUrl || cached?.photoURL || "",
+            photoURL: profile.photoURL || profile.avatarUrl || cached?.photoURL || "",
+          };
+          writeStorage(KEYS.USER, merged);
+          return merged;
         }
-        return profile || EMPTY_USER;
+        return cached?.email ? cached : profile || EMPTY_USER;
       },
-      () => readStorage(KEYS.USER, EMPTY_USER)
+      () => cached || EMPTY_USER
     );
   },
 

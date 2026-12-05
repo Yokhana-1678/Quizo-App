@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
+
 /**
  * Avatar
- * User portrait with initials fallback and optional live/ready ring.
+ * User portrait supporting real profile photo URLs (e.g. Google Sign-In photoURL)
+ * with graceful initials fallback and optional live/ready ring.
  */
 const PALETTE = [
   "bg-[#DCE8FF] text-[#112A5C]",
@@ -12,7 +15,9 @@ const PALETTE = [
   "bg-[#DCFCE7] text-[#14532D]",
 ];
 
-export function Avatar({ name = "User", size = "md", online = false, className = "" }) {
+export function Avatar({ name = "User", src = "", size = "md", online = false, className = "" }) {
+  const [failedSrc, setFailedSrc] = useState("");
+
   const initials = name
     .split(" ")
     .filter(Boolean)
@@ -31,15 +36,28 @@ export function Avatar({ name = "User", size = "md", online = false, className =
     xl: "h-18 w-18 text-[22px]",
   };
 
+  const showImage = Boolean(src) && failedSrc !== src;
+
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>
-      <div
-        className={`flex items-center justify-center rounded-full font-bold ring-2 ring-surface ${
-          sizes[size] || sizes.md
-        } ${PALETTE[colorIdx]}`}
-      >
-        {initials || "U"}
-      </div>
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={name || "User avatar"}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(src)}
+          className={`rounded-full object-cover ring-2 ring-surface ${sizes[size] || sizes.md}`}
+        />
+      ) : (
+        <div
+          className={`flex items-center justify-center rounded-full font-bold ring-2 ring-surface ${
+            sizes[size] || sizes.md
+          } ${PALETTE[colorIdx]}`}
+        >
+          {initials || "U"}
+        </div>
+      )}
       {online && (
         <span
           aria-label="Online"

@@ -88,6 +88,29 @@ export function generateFourDigitOtp() {
   return String(crypto.randomInt(1000, 10000));
 }
 
+/** Hash an OTP or one-time reset token with HMAC-SHA256 keyed by server JWT_SECRET */
+export function hashOtpSecret(scope, value) {
+  return crypto
+    .createHmac("sha256", env.JWT_SECRET)
+    .update(`${String(scope || "").trim().toLowerCase()}:${String(value || "").trim()}`)
+    .digest("hex");
+}
+
+/** Timing-safe comparison for HMAC-SHA256 hex digests */
+export function verifyOtpSecret(scope, value, storedDigest) {
+  if (!storedDigest || typeof storedDigest !== "string") return false;
+  const computed = hashOtpSecret(scope, value);
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(storedDigest, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/** Generate a cryptographically random one-time password reset token */
+export function generateResetToken() {
+  return crypto.randomBytes(24).toString("hex");
+}
+
 /** Generate a unique 6-digit session join code (100000-999999) */
 export function generateSessionCode(existingCodes = new Set()) {
   for (let i = 0; i < 30; i++) {

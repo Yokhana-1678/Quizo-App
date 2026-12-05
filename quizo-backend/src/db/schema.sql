@@ -81,8 +81,13 @@ CREATE TABLE IF NOT EXISTS password_reset_otps (
   code TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   verified BOOLEAN NOT NULL DEFAULT FALSE,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  reset_token TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE password_reset_otps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE password_reset_otps ADD COLUMN IF NOT EXISTS reset_token TEXT;
 
 CREATE TABLE IF NOT EXISTS daily_challenges (
   challenge_date TEXT PRIMARY KEY,

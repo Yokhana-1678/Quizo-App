@@ -36,6 +36,7 @@ const ROUTES = [
   { method: "GET", pattern: "/api/auth/session", handler: authController.getSessionState },
   { method: "POST", pattern: "/api/auth/signup", handler: authController.signup },
   { method: "POST", pattern: "/api/auth/login", handler: authController.login },
+  { method: "POST", pattern: "/api/auth/firebase", handler: authController.firebaseAuth },
   { method: "POST", pattern: "/api/auth/logout", handler: authController.logout },
   { method: "POST", pattern: "/api/auth/forgot-password", handler: authController.forgotPassword },
   { method: "POST", pattern: "/api/auth/verify-otp", handler: authController.verifyResetOtp },
