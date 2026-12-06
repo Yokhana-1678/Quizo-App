@@ -829,17 +829,19 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
             type: "quiz",
             title: title.trim(),
             questions: buildFormattedQuestions(),
+            startImmediately: true,
           });
+      if (isEditMode && saved.status === "waiting") {
+        await sessionApi.startSession(saved.code).catch(() => {});
+      }
       resetQuizAttempt(saved.code);
       triggerHaptic("success");
-      if (isEditMode) {
-        toast({
-          title: "Session Updated!",
-          description: `Starting "${saved.title}" now.`,
-          variant: "success",
-        });
-      }
-      router.push(`/quiz?code=${saved.code}&q=1`);
+      toast({
+        title: isEditMode ? "Session Updated & Live!" : "Quiz Session Live!",
+        description: `Share code ${formatSessionCode(saved.code)} with participants and watch the live leaderboard.`,
+        variant: "success",
+      });
+      router.push(`/lobby?code=${saved.code}`);
     } catch (err) {
       triggerHaptic("error");
       toast({

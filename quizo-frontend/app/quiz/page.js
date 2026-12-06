@@ -138,6 +138,33 @@ function QuizQuestionView({ code, qNum }) {
       .then((data) => {
         if (!active) return;
         if (data.type === "quiz") {
+          if (sessionApi.isCurrentUserHost(data)) {
+            toast({
+              title: "Host Dashboard",
+              description: "Only participants attend the quiz. Monitor players and live leaderboard here.",
+              variant: "info",
+            });
+            router.replace(`/lobby?code=${data.code}`);
+            return;
+          }
+          if (data.status === "waiting") {
+            toast({
+              title: "Waiting for Host",
+              description: `${data.hostName || "The host"} hasn't started this quiz yet.`,
+              variant: "info",
+            });
+            router.replace(`/lobby?code=${data.code}`);
+            return;
+          }
+          if (data.status === "finished") {
+            toast({
+              title: "Quiz Ended",
+              description: "This quiz session has ended. Viewing the leaderboard.",
+              variant: "info",
+            });
+            router.replace(`/results?code=${data.code}`);
+            return;
+          }
           setSession(data);
           const qObj = data.questions?.[qIndex];
           const stored = getQuizAttempt(data.code);
@@ -186,7 +213,7 @@ function QuizQuestionView({ code, qNum }) {
     return () => {
       active = false;
     };
-  }, [code, qIndex, router]);
+  }, [code, qIndex, router, toast]);
 
   const currentQuestion = session?.questions?.[qIndex];
   const totalQuestions = session?.questions?.length || 0;

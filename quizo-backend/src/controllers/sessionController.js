@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { mapHistoryRow, mapSessionRow, query } from "../db/pool.js";
 import { resolveCurrentUser } from "../middleware/auth.js";
 import { generateSessionCode } from "../utils/crypto.js";
@@ -130,8 +131,14 @@ export const sessionController = {
 
     const { user } = await resolveCurrentUser(req);
     const hostName = user?.name || String(body.hostName || "").trim() || "Host";
-    const hostId = user?.id || `host_${Date.now()}`;
+    const hostId = user?.id || `host_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const hostEmail = (user?.email || String(body.hostEmail || "").trim()).toLowerCase();
     const hostRoll = user?.rollNo || "";
+    const hostAvatar = user?.avatarUrl || "";
+    const hostSecret = crypto.randomBytes(16).toString("hex");
+    const startImmediately = Boolean(body.startImmediately);
+    const initialStatus = type === "quiz" ? (startImmediately ? "started" : "waiting") : "live";
+
     const { rows: codeRows } = await query("SELECT code FROM sessions");
     const existingCodes = new Set(codeRows.map((r) => r.code));
     const code = generateSessionCode(existingCodes);
@@ -140,9 +147,13 @@ export const sessionController = {
       {
         id: hostId,
         name: hostName,
+        email: hostEmail,
         rollNo: hostRoll,
+        avatarUrl: hostAvatar,
         ready: true,
         isHost: true,
+        hostSecret,
+        joinedAt: new Date().toISOString(),
       },
     ];
     const timerSeconds = Number(questions[0]?.timer || 30);
@@ -150,9 +161,18 @@ export const sessionController = {
     const { rows } = await query(
       `INSERT INTO sessions
          (code, type, title, host_name, status, participant_count, timer_seconds, participants, questions, leaderboard)
-       VALUES ($1, $2, $3, $4, 'live', 1, $5, $6::jsonb, $7::jsonb, '[]'::jsonb)
+       VALUES ($1, $2, $3, $4, $5, 1, $6, $7::jsonb, $8::jsonb, '[]'::jsonb)
        RETURNING ${SESSION_COLS}`,
-      [code, type, title, hostName, timerSeconds, JSON.stringify(participants), JSON.stringify(questions)]
+      [
+        code,
+        type,
+        title,
+        hostName,
+        initialStatus,
+        timerSeconds,
+        JSON.stringify(participants),
+        JSON.stringify(questions),
+      ]
     );
 
     if (user?.id) {
@@ -196,7 +216,10 @@ export const sessionController = {
       ]
     );
 
-    return sendJson(res, 201, mapSessionRow(rows[0]));
+    return sendJson(res, 201, {
+      ...mapSessionRow(rows[0]),
+      hostSecret,
+    });
   },
 
   async joinSession(req, res, params) {
@@ -218,20 +241,49 @@ export const sessionController = {
     const session = mapSessionRow(rows[0]);
     const displayName = String(body.name || "").trim() || user?.name || "Participant";
     const displayRoll = String(body.rollNo || "").trim() || user?.rollNo || "";
+    const displayEmail = (user?.email || String(body.email || "").trim()).toLowerCase();
+    const displayAvatar = user?.avatarUrl || String(body.avatarUrl || "").trim();
+    const requestedId = String(body.participantId || "").trim();
 
-    const participants = Array.isArray(session.participants) ? [...session.participants] : [];
-    const exists = participants.some((p) => p.name.toLowerCase() === displayName.toLowerCase());
-    if (!exists) {
-      participants.unshift({
-        id: `p_${Date.now()}`,
+    // Read raw DB participants so server-side hostSecret is preserved across joins
+    const participants = Array.isArray(rows[0].participants) ? [...rows[0].participants] : [];
+    const existingIdx = participants.findIndex(
+      (p) =>
+        (user?.id && p.id === user.id) ||
+        (requestedId && p.id === requestedId) ||
+        (displayEmail && p.email && p.email.toLowerCase() === displayEmail) ||
+        p.name.toLowerCase() === displayName.toLowerCase()
+    );
+
+    let participantId;
+    if (existingIdx >= 0) {
+      const existing = participants[existingIdx];
+      participantId = existing.id;
+      participants[existingIdx] = {
+        ...existing,
+        name: existing.name || displayName,
+        rollNo: displayRoll || existing.rollNo || "",
+        avatarUrl: displayAvatar || existing.avatarUrl || "",
+        email: displayEmail || existing.email || "",
+      };
+    } else {
+      participantId =
+        user?.id || requestedId || `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      participants.push({
+        id: participantId,
         name: displayName,
+        email: displayEmail,
         rollNo: displayRoll,
+        avatarUrl: displayAvatar,
         ready: true,
         isHost: false,
+        joinedAt: new Date().toISOString(),
       });
     }
 
-    const nextCount = Math.max(session.participantCount || 0, participants.length);
+    // Keep host first so both host and participants see a consistent live roster
+    participants.sort((a, b) => Number(Boolean(b?.isHost)) - Number(Boolean(a?.isHost)));
+    const nextCount = participants.length;
 
     const updated = await query(
       `UPDATE sessions
@@ -266,7 +318,141 @@ export const sessionController = {
       }
     }
 
+    return sendJson(res, 200, {
+      ...mapSessionRow(updated.rows[0]),
+      participantId,
+    });
+  },
+
+  async startSession(req, res, params) {
+    const cleaned = String(params.code || "").replace(/\D/g, "");
+    if (!cleaned) {
+      throw new HttpError(400, "Valid session code is required.");
+    }
+
+    const body = await readJsonBody(req);
+    const { user } = await resolveCurrentUser(req);
+
+    const { rows } = await query(
+      `SELECT ${SESSION_COLS} FROM sessions WHERE code = $1 LIMIT 1`,
+      [cleaned]
+    );
+    if (!rows[0]) {
+      throw new HttpError(404, `No live room found for code ${cleaned}.`);
+    }
+
+    const rawParticipants = Array.isArray(rows[0].participants) ? rows[0].participants : [];
+    const hostEntry = rawParticipants.find((p) => p?.isHost);
+    const providedSecret = String(body.hostSecret || "").trim();
+
+    const isAuthorizedHost =
+      (Boolean(user?.id) && Boolean(hostEntry?.id) && user.id === hostEntry.id) ||
+      (Boolean(user?.email) &&
+        Boolean(hostEntry?.email) &&
+        user.email.toLowerCase() === hostEntry.email.toLowerCase()) ||
+      (Boolean(providedSecret) &&
+        Boolean(hostEntry?.hostSecret) &&
+        providedSecret === hostEntry.hostSecret);
+
+    if (!isAuthorizedHost) {
+      throw new HttpError(403, "Only the host can start this quiz session.");
+    }
+
+    const updated = await query(
+      `UPDATE sessions
+       SET status = 'started'
+       WHERE code = $1
+       RETURNING ${SESSION_COLS}`,
+      [cleaned]
+    );
+
     return sendJson(res, 200, mapSessionRow(updated.rows[0]));
+  },
+
+  async endSession(req, res, params) {
+    const cleaned = String(params.code || "").replace(/\D/g, "");
+    if (!cleaned) {
+      throw new HttpError(400, "Valid session code is required.");
+    }
+
+    const body = await readJsonBody(req);
+    const { user } = await resolveCurrentUser(req);
+
+    const { rows } = await query(
+      `SELECT ${SESSION_COLS} FROM sessions WHERE code = $1 LIMIT 1`,
+      [cleaned]
+    );
+    if (!rows[0]) {
+      throw new HttpError(404, `No live room found for code ${cleaned}.`);
+    }
+
+    const rawParticipants = Array.isArray(rows[0].participants) ? rows[0].participants : [];
+    const hostEntry = rawParticipants.find((p) => p?.isHost);
+    const providedSecret = String(body.hostSecret || "").trim();
+
+    const isAuthorizedHost =
+      (Boolean(user?.id) && Boolean(hostEntry?.id) && user.id === hostEntry.id) ||
+      (Boolean(user?.email) &&
+        Boolean(hostEntry?.email) &&
+        user.email.toLowerCase() === hostEntry.email.toLowerCase()) ||
+      (Boolean(providedSecret) &&
+        Boolean(hostEntry?.hostSecret) &&
+        providedSecret === hostEntry.hostSecret);
+
+    if (!isAuthorizedHost) {
+      throw new HttpError(403, "Only the host can end this quiz session.");
+    }
+
+    const updated = await query(
+      `UPDATE sessions
+       SET status = 'finished'
+       WHERE code = $1
+       RETURNING ${SESSION_COLS}`,
+      [cleaned]
+    );
+
+    return sendJson(res, 200, mapSessionRow(updated.rows[0]));
+  },
+
+  async updateParticipantReady(req, res, params) {
+    const cleaned = String(params.code || "").replace(/\D/g, "");
+    if (!cleaned) {
+      throw new HttpError(400, "Valid session code is required.");
+    }
+
+    const body = await readJsonBody(req);
+    const { user } = await resolveCurrentUser(req);
+    const ready = Boolean(body.ready);
+    const targetId = String(body.participantId || user?.id || "").trim();
+    const targetName = String(body.name || user?.name || "").trim().toLowerCase();
+
+    const { rows } = await query(
+      `SELECT ${SESSION_COLS} FROM sessions WHERE code = $1 LIMIT 1`,
+      [cleaned]
+    );
+    if (!rows[0]) {
+      throw new HttpError(404, `No live room found for code ${cleaned}.`);
+    }
+
+    const participants = Array.isArray(rows[0].participants) ? [...rows[0].participants] : [];
+    const idx = participants.findIndex(
+      (p) =>
+        (targetId && p?.id === targetId) ||
+        (targetName && p?.name && p.name.toLowerCase() === targetName)
+    );
+    if (idx >= 0) {
+      participants[idx] = { ...participants[idx], ready };
+      const updated = await query(
+        `UPDATE sessions
+         SET participants = $1::jsonb
+         WHERE code = $2
+         RETURNING ${SESSION_COLS}`,
+        [JSON.stringify(participants), cleaned]
+      );
+      return sendJson(res, 200, mapSessionRow(updated.rows[0]));
+    }
+
+    return sendJson(res, 200, mapSessionRow(rows[0]));
   },
 
   async votePoll(req, res, params) {
@@ -332,27 +518,38 @@ export const sessionController = {
     const answers = Array.isArray(body.answers) ? body.answers : [];
 
     const { user } = await resolveCurrentUser(req);
-    const playerName = user?.name || String(body.playerName || "").trim() || "Participant";
-    const playerId = user?.id || `p_${Date.now()}`;
+    const playerName = String(body.playerName || user?.name || "").trim() || "Participant";
+    const playerId = String(body.participantId || user?.id || "").trim() || `p_${Date.now()}`;
+    const playerRoll = String(body.rollNo || user?.rollNo || "").trim();
+    const playerAvatar = String(body.avatarUrl || user?.avatarUrl || "").trim();
     const { rows } = await query(
       `SELECT ${SESSION_COLS} FROM sessions WHERE code = $1 LIMIT 1`,
       [cleaned]
     );
     const session = rows[0] ? mapSessionRow(rows[0]) : null;
 
-    const baseBoard = (session?.leaderboard || []).filter((r) => r.name !== playerName);
+    const baseBoard = (session?.leaderboard || [])
+      .filter(
+        (r) =>
+          r.id !== playerId &&
+          String(r.name || "").toLowerCase() !== playerName.toLowerCase()
+      )
+      .map((r) => ({ ...r, isCurrentUser: false }));
     const board = [
       ...baseBoard,
       {
         id: playerId,
         name: playerName,
+        rollNo: playerRoll,
+        avatarUrl: playerAvatar,
         score,
         accuracy,
         avgTime: "6.8s",
         streak: maxStreak,
+        submittedAt: new Date().toISOString(),
         isCurrentUser: true,
       },
-    ].sort((a, b) => b.score - a.score);
+    ].sort((a, b) => (b.score - a.score) || (b.accuracy - a.accuracy));
 
     const rank = board.findIndex((r) => r.isCurrentUser) + 1;
     const targetCode = cleaned || session?.code || "";
@@ -362,10 +559,13 @@ export const sessionController = {
       const storedBoard = board.map((row) => ({
         id: row.id,
         name: row.name,
+        rollNo: row.rollNo || "",
+        avatarUrl: row.avatarUrl || "",
         score: row.score,
         accuracy: row.accuracy,
         avgTime: row.avgTime,
         streak: row.streak,
+        submittedAt: row.submittedAt || null,
       }));
       await query("UPDATE sessions SET leaderboard = $1::jsonb WHERE code = $2", [
         JSON.stringify(storedBoard),
@@ -463,28 +663,44 @@ export const sessionController = {
       throw new HttpError(404, "No quiz results found for this session yet.");
     }
 
-    const { rows } = await query(
-      `SELECT code, title, score, accuracy, max_streak, rank, total_participants, leaderboard, answers
-       FROM quiz_results
-       WHERE code = $1
-       LIMIT 1`,
-      [cleaned]
-    );
-    if (!rows[0]) {
+    const [resultRes, sessionRes] = await Promise.all([
+      query(
+        `SELECT code, title, score, accuracy, max_streak, rank, total_participants, leaderboard, answers
+         FROM quiz_results
+         WHERE code = $1
+         LIMIT 1`,
+        [cleaned]
+      ),
+      query(`SELECT ${SESSION_COLS} FROM sessions WHERE code = $1 LIMIT 1`, [cleaned]),
+    ]);
+
+    const r = resultRes.rows[0];
+    const session = sessionRes.rows[0] ? mapSessionRow(sessionRes.rows[0]) : null;
+
+    if (!r && !session) {
       throw new HttpError(404, "No quiz results found for this session yet.");
     }
 
-    const r = rows[0];
+    const sessionBoard = Array.isArray(session?.leaderboard) ? session.leaderboard : [];
+    const resultBoard = Array.isArray(r?.leaderboard) ? r.leaderboard : [];
+    const mergedBoard = sessionBoard.length >= resultBoard.length ? sessionBoard : resultBoard;
+    const joinedPlayersCount = (session?.participants || []).filter((p) => !p?.isHost).length;
+
     return sendJson(res, 200, {
-      code: r.code,
-      title: r.title,
-      score: r.score,
-      accuracy: r.accuracy,
-      maxStreak: r.max_streak,
-      rank: r.rank,
-      totalParticipants: r.total_participants,
-      leaderboard: r.leaderboard || [],
-      answers: r.answers || [],
+      code: r?.code || session.code,
+      title: r?.title || session.title,
+      hostName: session?.hostName || "",
+      hostId: session?.hostId || "",
+      hostEmail: session?.hostEmail || "",
+      sessionStatus: session?.status || "finished",
+      score: r?.score ?? 0,
+      accuracy: r?.accuracy ?? 0,
+      maxStreak: r?.max_streak ?? 0,
+      rank: r?.rank ?? 0,
+      totalParticipants: mergedBoard.length || r?.total_participants || 0,
+      joinedPlayersCount,
+      leaderboard: mergedBoard,
+      answers: r?.answers || [],
     });
   },
 

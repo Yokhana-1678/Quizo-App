@@ -42,6 +42,8 @@ const KEYS = {
   NOTIFICATIONS: "quizo_notifications_v1",
   HISTORY: "quizo_history_v1",
   LAST_RESULT: "quizo_last_result_v1",
+  HOSTED_SESSIONS: "quizo_hosted_sessions_v1",
+  JOINED_PARTICIPANTS: "quizo_joined_participants_v1",
 };
 
 const EMPTY_USER = {
@@ -536,6 +538,11 @@ export const sessionApi = {
           method: "PATCH",
           body: payload,
         });
+        const hosted = readStorage(KEYS.HOSTED_SESSIONS, {});
+        if (hosted[cleaned] && updated.code && updated.code !== cleaned) {
+          hosted[updated.code] = hosted[cleaned];
+          writeStorage(KEYS.HOSTED_SESSIONS, hosted);
+        }
         const sessions = readStorage(KEYS.SESSIONS, []);
         writeStorage(KEYS.SESSIONS, [
           updated,
@@ -580,30 +587,155 @@ export const sessionApi = {
     );
   },
 
+  getHostRecord(code) {
+    const cleaned = String(code || "").replace(/\D/g, "");
+    if (!cleaned) return null;
+    const hosted = readStorage(KEYS.HOSTED_SESSIONS, {});
+    return hosted[cleaned] || null;
+  },
+
+  getJoinedParticipant(code) {
+    const cleaned = String(code || "").replace(/\D/g, "");
+    if (!cleaned) return null;
+    const joined = readStorage(KEYS.JOINED_PARTICIPANTS, {});
+    return joined[cleaned] || null;
+  },
+
+  isCurrentUserHost(session, currentUser = null) {
+    if (!session) return false;
+    const user = currentUser || readStorage(KEYS.USER, null);
+    const hostRecord = this.getHostRecord(session.code);
+    if (hostRecord?.hostSecret) return true;
+    if (hostRecord?.hostId && session.hostId && hostRecord.hostId === session.hostId) {
+      return true;
+    }
+    if (user?.id && session.hostId && user.id === session.hostId) {
+      return true;
+    }
+    if (
+      user?.email &&
+      session.hostEmail &&
+      user.email.toLowerCase() === session.hostEmail.toLowerCase()
+    ) {
+      return true;
+    }
+    return false;
+  },
+
   async joinSession({ code, name, rollNo }) {
     const cleaned = String(code || "").replace(/\D/g, "");
     if (!cleaned) {
       throw new Error("Enter a valid 6-digit session code.");
     }
+    const cachedUser = readStorage(KEYS.USER, null);
+    const existingJoined = this.getJoinedParticipant(cleaned);
     return withBackendFallback(
-      () =>
-        requestBackend(`/sessions/${cleaned}/join`, {
+      async () => {
+        const joined = await requestBackend(`/sessions/${cleaned}/join`, {
           method: "POST",
-          body: { name, rollNo },
-        }),
+          body: {
+            name: String(name || cachedUser?.name || "").trim(),
+            rollNo: String(rollNo || cachedUser?.rollNo || "").trim(),
+            email: cachedUser?.email || "",
+            avatarUrl: cachedUser?.avatarUrl || cachedUser?.photoURL || "",
+            participantId: existingJoined?.id || cachedUser?.id || "",
+          },
+        });
+        if (joined?.participantId) {
+          const map = readStorage(KEYS.JOINED_PARTICIPANTS, {});
+          map[cleaned] = {
+            id: joined.participantId,
+            name: String(name || cachedUser?.name || "").trim(),
+          };
+          writeStorage(KEYS.JOINED_PARTICIPANTS, map);
+        }
+        return joined;
+      },
       () => {
         throw new Error("Cannot reach backend server to join session.");
       }
     );
   },
 
+  async startSession(code) {
+    const cleaned = String(code || "").replace(/\D/g, "");
+    if (!cleaned) {
+      throw new Error("Valid session code is required.");
+    }
+    const hostRecord = this.getHostRecord(cleaned);
+    return withBackendFallback(
+      () =>
+        requestBackend(`/sessions/${cleaned}/start`, {
+          method: "POST",
+          body: {
+            hostSecret: hostRecord?.hostSecret || "",
+          },
+        }),
+      () => {
+        throw new Error("Cannot reach backend server to start the quiz session.");
+      }
+    );
+  },
+
+  async endSession(code) {
+    const cleaned = String(code || "").replace(/\D/g, "");
+    if (!cleaned) {
+      throw new Error("Valid session code is required.");
+    }
+    const hostRecord = this.getHostRecord(cleaned);
+    return withBackendFallback(
+      () =>
+        requestBackend(`/sessions/${cleaned}/end`, {
+          method: "POST",
+          body: {
+            hostSecret: hostRecord?.hostSecret || "",
+          },
+        }),
+      () => {
+        throw new Error("Cannot reach backend server to end the quiz session.");
+      }
+    );
+  },
+
+  async setParticipantReady({ code, ready, participantId = "", name = "" }) {
+    const cleaned = String(code || "").replace(/\D/g, "");
+    if (!cleaned) return null;
+    const cachedUser = readStorage(KEYS.USER, null);
+    const existingJoined = this.getJoinedParticipant(cleaned);
+    return withBackendFallback(
+      () =>
+        requestBackend(`/sessions/${cleaned}/ready`, {
+          method: "POST",
+          body: {
+            ready: Boolean(ready),
+            participantId: participantId || existingJoined?.id || cachedUser?.id || "",
+            name: name || existingJoined?.name || cachedUser?.name || "",
+          },
+        }),
+      () => null
+    );
+  },
+
   async createSession(payload) {
+    const cachedUser = readStorage(KEYS.USER, null);
     return withBackendFallback(
       async () => {
         const created = await requestBackend("/sessions", {
           method: "POST",
-          body: payload,
+          body: {
+            hostName: cachedUser?.name || "",
+            hostEmail: cachedUser?.email || "",
+            ...payload,
+          },
         });
+        if (created?.code) {
+          const hosted = readStorage(KEYS.HOSTED_SESSIONS, {});
+          hosted[created.code] = {
+            hostId: created.hostId || cachedUser?.id || "",
+            hostSecret: created.hostSecret || "",
+          };
+          writeStorage(KEYS.HOSTED_SESSIONS, hosted);
+        }
         const sessions = readStorage(KEYS.SESSIONS, []);
         writeStorage(KEYS.SESSIONS, [created, ...sessions.filter((s) => s.code !== created.code)]);
         return created;
@@ -616,11 +748,22 @@ export const sessionApi = {
 
   async submitQuizResult({ code, score, accuracy, maxStreak, answers }) {
     const cleaned = String(code || "").replace(/\D/g, "");
+    const cachedUser = readStorage(KEYS.USER, null);
+    const joined = this.getJoinedParticipant(cleaned);
     return withBackendFallback(
       async () => {
         const result = await requestBackend(`/sessions/${cleaned}/results`, {
           method: "POST",
-          body: { score, accuracy, maxStreak, answers },
+          body: {
+            score,
+            accuracy,
+            maxStreak,
+            answers,
+            playerName: joined?.name || cachedUser?.name || "",
+            participantId: joined?.id || cachedUser?.id || "",
+            rollNo: cachedUser?.rollNo || "",
+            avatarUrl: cachedUser?.avatarUrl || cachedUser?.photoURL || "",
+          },
         });
         writeStorage(KEYS.LAST_RESULT, result);
         return result;

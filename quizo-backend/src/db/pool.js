@@ -82,15 +82,24 @@ export function mapUserRow(row) {
 /** Map a database session row to the frontend API session shape */
 export function mapSessionRow(row) {
   if (!row) return null;
+  const rawParticipants = Array.isArray(row.participants) ? row.participants : [];
+  const hostEntry = rawParticipants.find((p) => p?.isHost);
+  const participants = rawParticipants.map((p) => {
+    if (!p || typeof p !== "object") return p;
+    const { hostSecret: _ignored, ...safeParticipant } = p;
+    return safeParticipant;
+  });
   return {
     code: row.code,
     type: row.type,
     title: row.title,
     hostName: row.host_name,
+    hostId: hostEntry?.id || "",
+    hostEmail: hostEntry?.email || "",
     status: row.status,
-    participantCount: row.participant_count,
+    participantCount: Math.max(Number(row.participant_count || 0), participants.length),
     timerSeconds: row.timer_seconds,
-    participants: row.participants || [],
+    participants,
     questions: row.questions || [],
     leaderboard: row.leaderboard || [],
     createdAt: row.created_at,
