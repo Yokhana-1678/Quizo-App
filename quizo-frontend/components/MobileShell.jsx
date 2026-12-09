@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { BottomNav } from "@/components/BottomNav";
 import { SideNavDrawer } from "@/components/SideNavDrawer";
 
@@ -27,18 +27,21 @@ export function MobileShell({
   contentClassName = "",
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const contextValue = useMemo(
+    () => ({ openDrawer, closeDrawer, hasDrawer: showNav }),
+    [openDrawer, closeDrawer, showNav]
+  );
+  const hasCustomBg = /(?:^|\s)bg-/.test(className);
 
   return (
-    <SideNavContext.Provider
-      value={{
-        openDrawer: () => setDrawerOpen(true),
-        closeDrawer: () => setDrawerOpen(false),
-        hasDrawer: showNav,
-      }}
-    >
+    <SideNavContext.Provider value={contextValue}>
       <div className="min-h-dvh w-full bg-canvas sm:flex sm:justify-center sm:bg-frame-backdrop">
         <div
-          className={`relative flex min-h-dvh w-full max-w-107.5 flex-col overflow-x-hidden bg-canvas text-ink sm:border-x sm:border-border-subtle sm:shadow-float ${className}`}
+          className={`relative flex min-h-dvh w-full max-w-107.5 flex-col overflow-x-hidden text-ink sm:border-x sm:border-border-subtle sm:shadow-float ${
+            hasCustomBg ? "" : "bg-canvas"
+          } ${className}`}
         >
           <main className={`flex-1 ${showNav ? "pb-32" : "safe-bottom"} ${contentClassName}`}>
             {children}
@@ -47,7 +50,7 @@ export function MobileShell({
           {showNav && <BottomNav />}
           <SideNavDrawer
             open={drawerOpen}
-            onClose={() => setDrawerOpen(false)}
+            onClose={closeDrawer}
             unreadCount={unreadCount}
           />
         </div>

@@ -13,10 +13,8 @@ import { SkeletonSessionCard } from "@/components/Skeleton";
 import { notificationsApi, rankingApi, userApi } from "@/lib/api";
 import { triggerHaptic } from "@/lib/device";
 
-function RankingContent() {
+function RankingContent({ initialTab }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "leaderboard" ? "streak" : "points";
 
   const [rankings, setRankings] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
@@ -220,7 +218,7 @@ function PodiumBar({ place, entry, tab, height, isFirst = false }) {
       {isFirst && <Crown className="mb-1 h-5 w-5 text-[#FF7A00]" />}
       <Avatar name={entry.name} size={isFirst ? "md" : "sm"} />
       <p className="mt-1.5 w-full truncate text-[12px] font-extrabold text-ink">
-        {entry.name.split(" ")[0]}
+        {String(entry.name || "Player").split(" ")[0]}
       </p>
       <p className="num-tabular text-[11px] font-bold text-ink-secondary">
         {tab === "streak" ? `${entry.currentStreakDays}d` : `${entry.totalPoints} pts`}
@@ -240,19 +238,26 @@ function PodiumBar({ place, entry, tab, height, isFirst = false }) {
   );
 }
 
+function RankingRouter() {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab") || "";
+  const initialTab = tabParam === "leaderboard" ? "streak" : "points";
+  return <RankingContent key={initialTab} initialTab={initialTab} />;
+}
+
 export default function RankingPage() {
   return (
     <Suspense
       fallback={
         <MobileShell showNav>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
         </MobileShell>
       }
     >
-      <RankingContent />
+      <RankingRouter />
     </Suspense>
   );
 }

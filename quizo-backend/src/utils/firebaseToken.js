@@ -25,7 +25,14 @@ async function fetchFirebasePublicCerts(forceRefresh = false) {
     return cachedCerts;
   }
 
-  const res = await fetch(FIREBASE_CERTS_URL, { cache: "no-store" });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  let res;
+  try {
+    res = await fetch(FIREBASE_CERTS_URL, { cache: "no-store", signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
   if (!res.ok) {
     throw new Error(`Failed to fetch Firebase public certificates (${res.status})`);
   }
@@ -101,10 +108,12 @@ export async function verifyFirebaseIdToken(idToken) {
   if (typeof payload.sub !== "string" || !payload.sub.trim() || payload.sub.length > 128) {
     throw new Error("Firebase token subject (UID) is invalid.");
   }
-  if (!payload.exp || Number(payload.exp) <= nowSec - 60) {
+  const expNum = Number(payload.exp);
+  if (!Number.isFinite(expNum) || expNum <= nowSec - 60) {
     throw new Error("Firebase ID token has expired.");
   }
-  if (payload.iat && Number(payload.iat) > nowSec + 60) {
+  const iatNum = Number(payload.iat);
+  if (payload.iat !== undefined && (!Number.isFinite(iatNum) || iatNum > nowSec + 60)) {
     throw new Error("Firebase ID token issued-at timestamp is invalid.");
   }
 

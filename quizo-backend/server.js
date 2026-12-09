@@ -9,7 +9,13 @@ async function startServer() {
   await runMigrationsAndSeed();
 
   const server = http.createServer((req, res) => {
-    handleRequest(req, res);
+    handleRequest(req, res).catch((err) => {
+      console.error("[Quizo Unhandled Request Error]", err);
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Internal server error." }));
+      }
+    });
   });
 
   server.listen(env.PORT, () => {
@@ -17,10 +23,18 @@ async function startServer() {
     console.log(`Health check: http://localhost:${env.PORT}/api/health`);
   });
 
-  const shutdown = async () => {
-    server.close();
-    await pool.end();
-    process.exit(0);
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(async () => {
+      try {
+        await pool.end();
+      } catch (err) {
+        console.error("[Quizo Shutdown Pool Error]", err);
+      }
+      process.exit(0);
+    });
   };
 
   process.on("SIGINT", shutdown);

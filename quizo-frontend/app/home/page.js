@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -52,11 +52,14 @@ import {
 } from "@/lib/quizAttempt";
 import {
   DEFAULT_REMINDER_SETTINGS,
+  checkPhoneNotificationPermission,
   formatTime12h,
-  getNotificationPermission,
+  getLocalHHMM,
+  isNativeNotificationPlatform,
   readReminderSettings,
   requestPhoneNotificationPermission,
   showPhoneNotification,
+  syncNativeDailyReminderSchedule,
   writeReminderSettings,
 } from "@/lib/dailyReminder";
 
@@ -126,24 +129,25 @@ function HomeContent() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      userApi.getProfile(),
-      sessionApi.getActiveSessions(),
-      notificationsApi.list(),
+      userApi.getProfile().catch(() => null),
+      sessionApi.getActiveSessions().catch(() => []),
+      notificationsApi.list().catch(() => []),
       dailyChallengeApi.getToday().catch(() => null),
       bookmarkApi.list().catch(() => []),
+      checkPhoneNotificationPermission().catch(() => "default"),
     ])
-      .then(([profile, activeList, alerts, daily, savedList]) => {
+      .then(([profile, activeList, alerts, daily, savedList, perm]) => {
         if (!active) return;
         setUser(profile);
         setPlayerName(profile?.name || "");
         setRollNo(profile?.rollNo || "");
-        setSessions(activeList);
+        setSessions(Array.isArray(activeList) ? activeList : []);
         setPausedMap(getAllPausedAttempts());
-        setUnreadCount(alerts.filter((n) => n.unread).length);
+        setUnreadCount((Array.isArray(alerts) ? alerts : []).filter((n) => n.unread).length);
         setDailySummary(daily);
         setSavedCount(Array.isArray(savedList) ? savedList.length : 0);
-        setNotifPermission(getNotificationPermission());
-        if (profile?.stats?.dailyReminder) {
+        setNotifPermission(perm);
+        if (profile?.id && profile?.stats?.dailyReminder) {
           setReminder(writeReminderSettings(profile.stats.dailyReminder));
         } else {
           setReminder(readReminderSettings());
@@ -187,20 +191,24 @@ function HomeContent() {
     setRefreshing(true);
     try {
       const [profile, activeList, alerts] = await Promise.all([
-        userApi.getProfile(),
-        sessionApi.getActiveSessions(),
-        notificationsApi.list(),
+        userApi.getProfile().catch(() => null),
+        sessionApi.getActiveSessions().catch(() => []),
+        notificationsApi.list().catch(() => []),
       ]);
-      setUser(profile);
-      setPlayerName(profile.name);
-      setRollNo(profile.rollNo || "");
-      setSessions(activeList);
+      if (profile) {
+        setUser(profile);
+        setPlayerName(profile?.name || "");
+        setRollNo(profile?.rollNo || "");
+      }
+      setSessions(Array.isArray(activeList) ? activeList : []);
       setPausedMap(getAllPausedAttempts());
-      setUnreadCount(alerts.filter((n) => n.unread).length);
+      setUnreadCount((Array.isArray(alerts) ? alerts : []).filter((n) => n.unread).length);
     } finally {
       setRefreshing(false);
     }
   };
+
+  const hostedSessions = sessions.filter((s) => sessionApi.isCurrentUserHost(s, user));
 
   const handleClearAllSessions = async () => {
     triggerHaptic("medium");
@@ -208,12 +216,13 @@ function HomeContent() {
     try {
       await sessionApi.clearActiveSessions();
       clearAllQuizAttempts();
-      setSessions([]);
+      const remaining = await sessionApi.getActiveSessions().catch(() => []);
+      setSessions(Array.isArray(remaining) ? remaining : []);
       setPausedMap({});
       setClearModalOpen(false);
       toast({
         title: "Active Sessions Cleared",
-        description: "All active sessions and paused attempts have been cleared.",
+        description: "Your hosted active sessions and paused attempts have been cleared.",
         variant: "success",
       });
     } catch (err) {
@@ -250,7 +259,7 @@ function HomeContent() {
     if (code.length < 6) {
       setCodeError("Enter all 6 digits of the session code.");
       triggerHaptic("error");
-      return;
+      return false;
     }
 
     setJoining(true);
@@ -270,10 +279,12 @@ function HomeContent() {
       }
       triggerHaptic("success");
       router.push(`/lobby?code=${session.code}`);
+      return true;
     } catch (err) {
       triggerHaptic("error");
       setCodeError(err.message);
       toast({ title: "Room Not Found", description: err.message, variant: "error" });
+      return false;
     } finally {
       setJoining(false);
     }
@@ -330,9 +341,15 @@ function HomeContent() {
       const permission = await requestPhoneNotificationPermission();
       setNotifPermission(permission);
 
-      const next = writeReminderSettings({ enabled: true });
+      const next = writeReminderSettings({ enabled: true, lastSentDate: "" });
       setReminder(next);
       await syncReminderToBackend(next);
+
+      const nativeSchedule = await syncNativeDailyReminderSchedule(next, {
+        streakDays: currentStreakDays,
+        daysLeft: daysUntilExpiry,
+        liveCount: sessions.length,
+      });
 
       const preview = buildReminderPreview();
       const phoneSent =
@@ -340,7 +357,7 @@ function HomeContent() {
           ? await showPhoneNotification({
               title: preview.title,
               body: `${preview.body} Daily reminder set for ${formatTime12h(next.time)}.`,
-              url: "/home",
+              url: "/daily-challenge",
               tag: "quizo-daily-reminder-on",
             })
           : false;
@@ -352,6 +369,7 @@ function HomeContent() {
           streakDays: currentStreakDays,
           daysLeft: daysUntilExpiry,
           type: "system",
+          actionType: "daily",
         })
         .catch(() => null);
 
@@ -361,16 +379,19 @@ function HomeContent() {
 
       toast({
         title: "Daily Reminder ON",
-        description: phoneSent
-          ? `Phone notifications enabled for ${formatTime12h(next.time)} (Streak & Quiz alerts).`
-          : permission === "denied"
-            ? `Saved for ${formatTime12h(next.time)} in Alerts. Allow browser notifications in phone settings for lock-screen banners.`
-            : `Scheduled for ${formatTime12h(next.time)} — review anytime in Alerts.`,
+        description: nativeSchedule.scheduled
+          ? `Scheduled daily on your phone for ${formatTime12h(next.time)} — fires even when the app is closed.`
+          : phoneSent
+            ? `Phone notifications enabled for ${formatTime12h(next.time)} (Streak & Quiz alerts).`
+            : permission === "denied"
+              ? `Saved for ${formatTime12h(next.time)} in Alerts. Enable notifications in phone Settings for Quizo.`
+              : `Scheduled for ${formatTime12h(next.time)} — review anytime in Alerts.`,
         variant: "success",
       });
     } else {
       const next = writeReminderSettings({ enabled: false });
       setReminder(next);
+      await syncNativeDailyReminderSchedule(next);
       await syncReminderToBackend(next);
       toast({
         title: "Daily Reminder OFF",
@@ -382,9 +403,27 @@ function HomeContent() {
 
   const handleUpdateReminderOption = async (patch) => {
     triggerHaptic("light");
-    const next = writeReminderSettings(patch);
+    const updatedPatch =
+      typeof patch.time === "string" && patch.time > getLocalHHMM()
+        ? { ...patch, lastSentDate: "" }
+        : patch;
+    const next = writeReminderSettings(updatedPatch);
     setReminder(next);
+    if (next.enabled) {
+      await syncNativeDailyReminderSchedule(next, {
+        streakDays: currentStreakDays,
+        daysLeft: daysUntilExpiry,
+        liveCount: sessions.length,
+      });
+    }
     await syncReminderToBackend(next);
+    if (typeof patch.time === "string" && next.enabled) {
+      toast({
+        title: "Daily Time Updated",
+        description: `Your phone will remind you every day at ${formatTime12h(next.time)}.`,
+        variant: "success",
+      });
+    }
   };
 
   const handleSendTestReminder = async () => {
@@ -405,13 +444,24 @@ function HomeContent() {
             })
           : false;
 
-      const createdAlert = await notificationsApi.sendReminder({
-        title: preview.title,
-        body: preview.body,
-        streakDays: currentStreakDays,
-        daysLeft: daysUntilExpiry,
-        type: "system",
-      });
+      const createdAlert = await notificationsApi
+        .sendReminder({
+          title: preview.title,
+          body: preview.body,
+          streakDays: currentStreakDays,
+          daysLeft: daysUntilExpiry,
+          type: "system",
+          actionType: "daily",
+        })
+        .catch(() => null);
+
+      if (reminder.enabled && permission === "granted") {
+        await syncNativeDailyReminderSchedule(reminder, {
+          streakDays: currentStreakDays,
+          daysLeft: daysUntilExpiry,
+          liveCount: sessions.length,
+        });
+      }
 
       if (createdAlert) {
         setUnreadCount((c) => c + 1);
@@ -420,8 +470,10 @@ function HomeContent() {
       toast({
         title: phoneSent ? "Notification Sent to Phone!" : "Added to Alerts Tab",
         description: phoneSent
-          ? "Check your phone/browser notification tray for your streak & quiz review."
-          : "Enable browser notifications on your phone to receive lock-screen banners too.",
+          ? "Check your phone notification tray for your streak & quiz alert."
+          : isNativeNotificationPlatform()
+            ? "Allow notifications for Quizo in Android Settings to receive daily alerts."
+            : "Enable browser notifications on your phone to receive lock-screen banners too.",
         variant: "success",
       });
     } finally {
@@ -540,7 +592,7 @@ function HomeContent() {
                 >
                   User Name
                 </label>
-                <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border bg-subtle px-3">
+                <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border px-3">
                   <User className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                   <input
                     id="home-username"
@@ -560,7 +612,7 @@ function HomeContent() {
                 >
                   Roll No
                 </label>
-                <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border bg-subtle px-3">
+                <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border px-3">
                   <IdCard className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                   <input
                     id="home-rollno"
@@ -577,7 +629,7 @@ function HomeContent() {
             <button
               type="submit"
               disabled={joining}
-              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(255,122,0,0.32)] transition duration-150 hover:bg-home-orange-hover active:scale-[0.98] disabled:opacity-60"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(255,122,0,0.32)] transition duration-150 hover:bg-home-orange-hover active:scale-[0.98] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>{joining ? "Joining Room..." : "Join Live Session"}</span>
               <ArrowRight className="h-4.5 w-4.5" />
@@ -673,6 +725,9 @@ function HomeContent() {
               type="button"
               onClick={() => {
                 triggerHaptic("light");
+                checkPhoneNotificationPermission()
+                  .then((perm) => setNotifPermission(perm))
+                  .catch(() => {});
                 setReminderModalOpen(true);
               }}
               aria-label="Configure Daily Reminder time and notification alerts"
@@ -834,14 +889,14 @@ function HomeContent() {
             </h2>
 
             <div className="flex items-center gap-1">
-              {sessions.length > 0 && (
+              {hostedSessions.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     triggerHaptic("light");
                     setClearModalOpen(true);
                   }}
-                  aria-label="Clear all active sessions"
+                  aria-label="Clear your hosted active sessions"
                   className="flex h-9 cursor-pointer items-center gap-1 rounded-full bg-state-error-bg px-3 text-[12px] font-bold text-state-error transition hover:opacity-85 active:scale-95"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -917,26 +972,30 @@ function HomeContent() {
                           <Users className="h-3.5 w-3.5 text-home-orange" />
                           {session.participantCount}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic("light");
-                            router.push(`/create?edit=${session.code}`);
-                          }}
-                          aria-label={`Edit ${session.title}`}
-                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border-subtle bg-surface/95 px-2.5 text-[11px] font-bold text-[#1E3A8A] shadow-xs transition hover:bg-surface active:scale-95 dark:text-[#93C5FD]"
-                        >
-                          <Pencil className="h-3 w-3" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteOneSession(session.code)}
-                          aria-label={`Remove ${session.title}`}
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-surface/80 text-ink-muted transition hover:bg-state-error-bg hover:text-state-error active:scale-95"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                        {sessionApi.isCurrentUserHost(session, user) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("light");
+                                router.push(`/create?edit=${session.code}`);
+                              }}
+                              aria-label={`Edit ${session.title}`}
+                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border-subtle bg-surface/95 px-2.5 text-[11px] font-bold text-[#1E3A8A] shadow-xs transition hover:bg-surface active:scale-95 dark:text-[#93C5FD]"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOneSession(session.code)}
+                              aria-label={`Remove ${session.title}`}
+                              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-surface/80 text-ink-muted transition hover:bg-state-error-bg hover:text-state-error active:scale-95"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -1005,8 +1064,8 @@ function HomeContent() {
           ) : qrSession ? (
             <form
               onSubmit={async (e) => {
-                await handleJoin(e);
-                setQrModalOpen(false);
+                const ok = await handleJoin(e);
+                if (ok) setQrModalOpen(false);
               }}
               className="space-y-3.5"
             >
@@ -1038,7 +1097,7 @@ function HomeContent() {
                   >
                     Your Name
                   </label>
-                  <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border bg-subtle px-3">
+                  <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border px-3">
                     <User className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                     <input
                       id="qr-username"
@@ -1058,7 +1117,7 @@ function HomeContent() {
                   >
                     Roll No
                   </label>
-                  <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border bg-subtle px-3">
+                  <div className="quizo-input-wrap flex min-h-10.5 items-center gap-2 rounded-full border px-3">
                     <IdCard className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                     <input
                       id="qr-rollno"
@@ -1075,7 +1134,7 @@ function HomeContent() {
               <button
                 type="submit"
                 disabled={joining}
-                className="flex min-h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition hover:bg-home-orange-hover active:scale-[0.985] disabled:opacity-60"
+                className="flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition hover:bg-home-orange-hover active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span>{joining ? "Joining Session..." : "Join Live Session"}</span>
                 <ArrowRight className="h-4.5 w-4.5" />
@@ -1184,8 +1243,8 @@ function HomeContent() {
       >
         <div className="space-y-4">
           <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-            This will clear all <strong>{sessions.length}</strong> active{" "}
-            {sessions.length === 1 ? "session" : "sessions"} and any paused quiz progress from Home.
+            This will clear your <strong>{hostedSessions.length}</strong> hosted active{" "}
+            {hostedSessions.length === 1 ? "session" : "sessions"} and any paused quiz progress from Home.
             Your completed quiz <strong>History</strong> and <strong>Rankings</strong> will remain
             safe.
           </p>
@@ -1201,7 +1260,7 @@ function HomeContent() {
               type="button"
               disabled={clearingSessions}
               onClick={handleClearAllSessions}
-              className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#DC2626] px-4 text-[13.5px] font-bold text-white transition hover:brightness-95 disabled:opacity-60"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#DC2626] px-4 text-[13.5px] font-bold text-white transition hover:brightness-95 enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
               {clearingSessions ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1240,6 +1299,11 @@ function HomeContent() {
               type="button"
               role="switch"
               aria-checked={reminder.enabled}
+              aria-label={
+                reminder.enabled
+                  ? "Turn off Daily Phone Notifications"
+                  : "Turn on Daily Phone Notifications"
+              }
               onClick={handleToggleDailyReminder}
               className={`relative inline-flex h-8 w-16 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 ${
                 reminder.enabled ? "bg-[#FF7A00]" : "bg-[#CBD5E1] dark:bg-[#334155]"
@@ -1286,13 +1350,13 @@ function HomeContent() {
           {/* Alert Categories: Daily Streak Review + Quiz Attendance */}
           <div className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-3.5">
             <label className="flex cursor-pointer items-center justify-between gap-3 py-1">
-              <div className="min-w-0">
-                <p className="text-[13px] font-bold text-ink">Daily Streak Review</p>
-                <p className="text-[11.5px] text-ink-secondary">
+              <span className="min-w-0 block">
+                <span className="block text-[13px] font-bold text-ink">Daily Streak Review</span>
+                <span className="block text-[11.5px] text-ink-secondary">
                   Review your current streak ({currentStreakDays}{" "}
-                  {currentStreakDays === 1 ? "day" : "days"}) & 7-day countdown
-                </p>
-              </div>
+                  {currentStreakDays === 1 ? "day" : "days"}) &amp; 7-day countdown
+                </span>
+              </span>
               <input
                 type="checkbox"
                 checked={reminder.streakAlerts}
@@ -1304,12 +1368,12 @@ function HomeContent() {
             <div className="h-px bg-border-subtle" />
 
             <label className="flex cursor-pointer items-center justify-between gap-3 py-1">
-              <div className="min-w-0">
-                <p className="text-[13px] font-bold text-ink">Quiz Attendance Alerts</p>
-                <p className="text-[11.5px] text-ink-secondary">
-                  Notify when attending live quizzes & when sessions are open
-                </p>
-              </div>
+              <span className="min-w-0 block">
+                <span className="block text-[13px] font-bold text-ink">Quiz Attendance Alerts</span>
+                <span className="block text-[11.5px] text-ink-secondary">
+                  Notify when attending live quizzes &amp; when sessions are open
+                </span>
+              </span>
               <input
                 type="checkbox"
                 checked={reminder.quizAlerts}
@@ -1335,9 +1399,13 @@ function HomeContent() {
               }`}
             >
               {notifPermission === "granted"
-                ? "Allowed on Device"
+                ? isNativeNotificationPlatform()
+                  ? "Allowed on Phone"
+                  : "Allowed on Device"
                 : notifPermission === "denied"
-                  ? "Blocked in Browser"
+                  ? isNativeNotificationPlatform()
+                    ? "Blocked in Phone Settings"
+                    : "Blocked in Browser"
                   : notifPermission === "unsupported"
                     ? "In-App Alerts Only"
                     : "Tap ON to Allow"}
@@ -1350,7 +1418,7 @@ function HomeContent() {
               type="button"
               disabled={sendingTestNotif}
               onClick={handleSendTestReminder}
-              className="flex min-h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[14px] font-bold text-white shadow-[0_6px_16px_rgba(255,122,0,0.3)] transition hover:bg-home-orange-hover active:scale-[0.985] disabled:opacity-60"
+              className="flex min-h-11.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[14px] font-bold text-white shadow-[0_6px_16px_rgba(255,122,0,0.3)] transition hover:bg-home-orange-hover active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Send className="h-4 w-4" />
               <span>{sendingTestNotif ? "Sending..." : "Send Test Phone Notification"}</span>
@@ -1411,16 +1479,19 @@ function DailyReminderBellIcon({ active = false }) {
 
 /** Compact playful orange '?' spark badge for the warm peach welcome banner */
 function StreakFlameIcon({ active = false, size = "md" }) {
+  const uid = useId();
+  const outerId = `${uid}-outer`;
+  const innerId = `${uid}-inner`;
   const dims = size === "lg" ? "h-11 w-11" : "h-9.5 w-9.5";
   return (
     <svg viewBox="0 0 44 44" className={`${dims} shrink-0`} fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="streak-flame-outer" x1="22" y1="6" x2="22" y2="39" gradientUnits="userSpaceOnUse">
+        <linearGradient id={outerId} x1="22" y1="6" x2="22" y2="39" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor={active ? "#FFB020" : "#FFC56E"} />
           <stop offset="55%" stopColor={active ? "#FF6B00" : "#FF9B3D"} />
           <stop offset="100%" stopColor={active ? "#E84A0C" : "#E57A25"} />
         </linearGradient>
-        <linearGradient id="streak-flame-inner" x1="22" y1="18" x2="22" y2="37" gradientUnits="userSpaceOnUse">
+        <linearGradient id={innerId} x1="22" y1="18" x2="22" y2="37" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FFF0A8" />
           <stop offset="100%" stopColor="#FF9E1B" />
         </linearGradient>
@@ -1428,11 +1499,11 @@ function StreakFlameIcon({ active = false, size = "md" }) {
       <circle cx="22" cy="24" r="15" fill="#FF9E1B" opacity={active ? "0.18" : "0.1"} />
       <path
         d="M23.2 7.2C23.5 12.2 18.6 15.1 17.7 19.6C16.2 18.1 15.8 15.8 16.4 13.7C12.3 16.6 10.6 21.8 11.4 26.8C12.3 33.1 16.9 37.5 22.6 37.5C29.1 37.5 33.4 32.3 33.4 25.9C33.4 18.5 27.6 12.6 23.2 7.2Z"
-        fill="url(#streak-flame-outer)"
+        fill={`url(#${outerId})`}
       />
       <path
         d="M22.4 20.8C22.4 24 19.2 25.5 18.7 28.4C18.2 31.8 20.1 34.4 22.7 34.4C25.9 34.4 27.9 31.7 27.9 28.4C27.9 25.2 25 22.8 22.4 20.8Z"
-        fill="url(#streak-flame-inner)"
+        fill={`url(#${innerId})`}
       />
       <path d="M8.5 16L9.4 18.1L11.5 19L9.4 19.9L8.5 22L7.6 19.9L5.5 19L7.6 18.1L8.5 16Z" fill="#FFB020" />
       <circle cx="34.5" cy="13.5" r="1.6" fill="#FF981A" />
@@ -1513,7 +1584,7 @@ export default function HomePage() {
     <Suspense
       fallback={
         <MobileShell showNav>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>

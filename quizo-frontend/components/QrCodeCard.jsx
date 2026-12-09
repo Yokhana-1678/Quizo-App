@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Share2 } from "lucide-react";
 import QRCode from "qrcode";
 import { copyToClipboard, shareSession, triggerHaptic } from "@/lib/device";
@@ -42,6 +42,13 @@ function buildJoinUrl(code, path = "/home/") {
 export function QrCodeCard({ code = "", title = "Quizo Session", path = "/home/" }) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const formattedCode = `${String(code).slice(0, 3)} ${String(code).slice(3, 6)}`;
   const joinPayload = useMemo(() => buildJoinUrl(code, path), [code, path]);
@@ -81,7 +88,8 @@ export function QrCodeCard({ code = "", title = "Quizo Session", path = "/home/"
         description: `Room ${formattedCode} copied to clipboard.`,
         variant: "success",
       });
-      setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
     }
   };
 

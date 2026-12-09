@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -31,12 +31,10 @@ import { playSound, triggerHaptic } from "@/lib/device";
 
 const LOBBY_POLL_MS = 2500;
 
-function WaitingLobbyContent() {
+function WaitingLobbyContent({ code }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { toast } = useToast();
   const { profile: firebaseProfile } = useFirebaseAuth();
-  const code = (searchParams.get("code") || "").replace(/\D/g, "");
 
   const [session, setSession] = useState(null);
   const [loadedUser, setLoadedUser] = useState(null);
@@ -123,21 +121,38 @@ function WaitingLobbyContent() {
 
   const hasSession = Boolean(session);
 
+  const hasAlreadySubmitted = useCallback(
+    (room, user) => {
+      const joinedId = sessionApi.getJoinedParticipant(code)?.id || "";
+      const uid = user?.id || "";
+      return (room?.leaderboard || []).some(
+        (entry) =>
+          (joinedId && entry?.id === joinedId) || (uid && entry?.id === uid)
+      );
+    },
+    [code]
+  );
+
   // Live polling: keeps all joined participants AND live leaderboard synced for BOTH host and participants,
   // and automatically moves waiting participants into the quiz the moment the host starts it.
   useEffect(() => {
     if (!code || !hasSession) return;
     let active = true;
+    let inFlight = false;
 
     const pollLobby = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const latest = await sessionApi.getSessionByCode(code);
         if (!active || !latest) return;
         setSession(latest);
 
         const latestIsHost = sessionApi.isCurrentUserHost(latest, currentUser);
+        const alreadySubmitted = hasAlreadySubmitted(latest, currentUser);
         if (
           !latestIsHost &&
+          !alreadySubmitted &&
           latest.type === "quiz" &&
           latest.status === "started" &&
           !autoEnteredQuizRef.current
@@ -155,6 +170,8 @@ function WaitingLobbyContent() {
         }
       } catch {
         // Ignore transient offline polls
+      } finally {
+        inFlight = false;
       }
     };
 
@@ -163,11 +180,12 @@ function WaitingLobbyContent() {
       active = false;
       clearInterval(interval);
     };
-  }, [code, hasSession, currentUser, router, toast]);
+  }, [code, hasSession, currentUser, hasAlreadySubmitted, router, toast]);
 
   // Immediate auto-entry if a participant loads the lobby after the host already started the quiz
   useEffect(() => {
     if (!session || isHost || session.type !== "quiz") return;
+    if (hasAlreadySubmitted(session, currentUser)) return;
     if (session.status === "started" && !autoEnteredQuizRef.current) {
       autoEnteredQuizRef.current = true;
       resetQuizAttempt(session.code);
@@ -178,7 +196,7 @@ function WaitingLobbyContent() {
       });
       router.replace(`/quiz?code=${session.code}&q=1`);
     }
-  }, [session, isHost, router, toast]);
+  }, [session, isHost, currentUser, hasAlreadySubmitted, router, toast]);
 
   const handleToggleReady = async () => {
     if (!session || togglingReady) return;
@@ -696,10 +714,7 @@ function WaitingLobbyContent() {
                   </div>
                 )
               ) : isWaitingForHost ? (
-                <Card
-                  padding="md"
-                  className="border-[#FED7AA] bg-[#FFF7ED] text-center dark:border-[#FF7A00]/35 dark:bg-[#261B12]"
-                >
+                <Card tint="lime" padding="md" className="text-center">
                   <div className="flex flex-col items-center gap-2 py-1">
                     <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FF7A00]/15 text-[#FF7A00]">
                       <Loader2 className="h-5 w-5 animate-spin" />
@@ -743,6 +758,12 @@ function WaitingLobbyContent() {
   );
 }
 
+function LobbyRouter() {
+  const searchParams = useSearchParams();
+  const code = (searchParams.get("code") || "").replace(/\D/g, "");
+  return <WaitingLobbyContent key={code} code={code} />;
+}
+
 /**
  * T4-03: Waiting Lobby & Host Live Control Screen (/lobby?code=123456)
  */
@@ -751,14 +772,14 @@ export default function LobbyPage() {
     <Suspense
       fallback={
         <MobileShell>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
         </MobileShell>
       }
     >
-      <WaitingLobbyContent />
+      <LobbyRouter />
     </Suspense>
   );
 }

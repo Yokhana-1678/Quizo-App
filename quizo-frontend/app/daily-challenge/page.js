@@ -24,6 +24,7 @@ import { TopBar } from "@/components/TopBar";
 import { Card } from "@/components/Card";
 import { OptionButton } from "@/components/OptionButton";
 import { ConfettiBurst } from "@/components/ConfettiBurst";
+import { EmptyState } from "@/components/EmptyState";
 import { SkeletonSessionCard } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import { bookmarkApi, dailyChallengeApi } from "@/lib/api";
@@ -79,6 +80,15 @@ export default function DailyChallengePage() {
   const [savedPrompts, setSavedPrompts] = useState({});
   const [countdown, setCountdown] = useState("");
 
+  const [loadError, setLoadError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const handleRetryLoad = () => {
+    setLoading(true);
+    setLoadError("");
+    setReloadTick((n) => n + 1);
+  };
+
   useEffect(() => {
     let active = true;
     dailyChallengeApi
@@ -89,9 +99,11 @@ export default function DailyChallengePage() {
         setCountdown(getTimeUntilNextUtcDay());
       })
       .catch((err) => {
+        if (!active) return;
+        setLoadError(err?.message || "Could not load today's Daily Challenge.");
         toast({
           title: "Could not load Daily Challenge",
-          description: err.message,
+          description: err?.message,
           variant: "error",
         });
       })
@@ -107,7 +119,7 @@ export default function DailyChallengePage() {
       active = false;
       clearInterval(timer);
     };
-  }, [toast]);
+  }, [toast, reloadTick]);
 
   const questions = challenge?.questions || [];
   const currentQ = questions[qIndex];
@@ -138,7 +150,7 @@ export default function DailyChallengePage() {
       setScore((s) => s + earned);
       setCorrectCount((c) => c + 1);
     } else {
-      playSound("wrong");
+      playSound("incorrect");
       triggerHaptic("error");
     }
 
@@ -236,11 +248,19 @@ export default function DailyChallengePage() {
       <ConfettiBurst active={phase === "result"} />
 
       <div className="space-y-4 px-4 pb-8 pt-2">
-        {loading || !challenge ? (
+        {loading ? (
           <div className="space-y-3">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
+        ) : !challenge ? (
+          <EmptyState
+            icon={Sparkles}
+            title="Daily Challenge Unavailable"
+            description={loadError || "Could not reach the Quizo server. Please try again."}
+            actionLabel="Retry"
+            onAction={handleRetryLoad}
+          />
         ) : phase === "intro" ? (
           <>
             {/* Hero Spotlight Banner */}
@@ -428,7 +448,7 @@ export default function DailyChallengePage() {
 
             {/* 4 Options */}
             <div className="space-y-2.5">
-              {currentQ.options.map((opt, idx) => (
+              {(currentQ.options || []).map((opt, idx) => (
                 <OptionButton
                   key={idx}
                   index={idx}
@@ -471,7 +491,7 @@ export default function DailyChallengePage() {
                   type="button"
                   disabled={submitting}
                   onClick={handleNext}
-                  className="flex min-h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#0A1D4D] to-[#1E3A8A] px-6 text-[15px] font-extrabold text-white shadow-card transition active:scale-[0.985] disabled:opacity-60 dark:from-[#2563EB] dark:to-[#1D4ED8]"
+                  className="flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#0A1D4D] to-[#1E3A8A] px-6 text-[15px] font-extrabold text-white shadow-card transition active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 dark:from-[#2563EB] dark:to-[#1D4ED8]"
                 >
                   <span>
                     {submitting

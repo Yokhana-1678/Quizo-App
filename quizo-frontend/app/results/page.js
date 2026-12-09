@@ -27,21 +27,23 @@ import { SkeletonSessionCard } from "@/components/Skeleton";
 import { sessionApi } from "@/lib/api";
 import { playSound, triggerHaptic } from "@/lib/device";
 
-function ResultsContent() {
+function ResultsContent({ code, hostParam }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const code = (searchParams.get("code") || "").replace(/\D/g, "");
-  const hostParam = searchParams.get("host") === "1";
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(Boolean(code));
   const [reviewOpen, setReviewOpen] = useState(false);
 
+  const myParticipantId = useMemo(
+    () => (code ? sessionApi.getJoinedParticipant(code)?.id || "" : ""),
+    [code]
+  );
+
   useEffect(() => {
     if (!code) return;
     let active = true;
     sessionApi
-      .getLastResult(code)
+      .getLastResult(code, myParticipantId)
       .then((data) => {
         if (!active) return;
         setResult(data);
@@ -59,7 +61,7 @@ function ResultsContent() {
     return () => {
       active = false;
     };
-  }, [code]);
+  }, [code, myParticipantId]);
 
   const isHostView = useMemo(
     () => hostParam || sessionApi.isCurrentUserHost(result),
@@ -72,21 +74,41 @@ function ResultsContent() {
   useEffect(() => {
     if (!code || !isLiveQuiz) return;
     let active = true;
+    let inFlight = false;
     const interval = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       sessionApi
-        .getLastResult(code)
+        .getLastResult(code, myParticipantId)
         .then((fresh) => {
-          if (active && fresh) setResult(fresh);
+          if (active && fresh) {
+            setResult((prev) => ({
+              ...fresh,
+              answers:
+                prev?.answers?.length && !isHostView ? prev.answers : fresh.answers || [],
+            }));
+          }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
     }, 3000);
     return () => {
       active = false;
       clearInterval(interval);
     };
-  }, [code, isLiveQuiz]);
+  }, [code, isLiveQuiz, myParticipantId, isHostView]);
 
-  const board = result?.leaderboard || [];
+  const board = useMemo(() => {
+    const raw = result?.leaderboard || [];
+    return raw.map((entry) => ({
+      ...entry,
+      isCurrentUser:
+        Boolean(entry?.isCurrentUser) ||
+        Boolean(myParticipantId && entry?.id && entry.id === myParticipantId),
+    }));
+  }, [result, myParticipantId]);
   const top1 = board[0];
   const top2 = board[1];
   const top3 = board[2];
@@ -223,10 +245,10 @@ function ResultsContent() {
                     {board.map((entry, idx) => (
                       <div
                         key={entry.id || `${entry.name}-${idx}`}
-                        className={`flex items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 ${
+                        className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 ${
                           !isHostView && entry.isCurrentUser
                             ? "border-2 border-choice-active-border bg-choice-active-bg"
-                            : "border-border-subtle bg-canvas"
+                            : "border border-border-subtle bg-canvas"
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
@@ -359,7 +381,7 @@ function PodiumSlot({ place, entry, height, isFirst = false }) {
       {isFirst && <Crown className="mb-1 h-5 w-5 text-[#F5820D]" />}
       <Avatar name={entry.name} src={entry.avatarUrl || ""} size={isFirst ? "md" : "sm"} />
       <p className="mt-1.5 w-full truncate text-[12px] font-bold text-ink">
-        {entry.name.split(" ")[0]}
+        {String(entry.name || "Player").split(" ")[0]}
       </p>
       <p className="num-tabular text-[11px] font-semibold text-ink-secondary">
         {entry.score} pts
@@ -379,6 +401,13 @@ function PodiumSlot({ place, entry, height, isFirst = false }) {
   );
 }
 
+function ResultsRouter() {
+  const searchParams = useSearchParams();
+  const code = (searchParams.get("code") || "").replace(/\D/g, "");
+  const hostParam = searchParams.get("host") === "1";
+  return <ResultsContent key={`${code}-${hostParam ? "h" : "p"}`} code={code} hostParam={hostParam} />;
+}
+
 /**
  * T4-06: Result & Leaderboard Screen (/results?code=123456)
  */
@@ -387,14 +416,14 @@ export default function ResultsPage() {
     <Suspense
       fallback={
         <MobileShell>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
         </MobileShell>
       }
     >
-      <ResultsContent />
+      <ResultsRouter />
     </Suspense>
   );
 }

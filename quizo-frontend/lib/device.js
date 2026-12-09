@@ -111,7 +111,7 @@ export function playSound(type = "tap") {
     } else if (type === "correct") {
       playTone(523.25, 0.12, 0, 0.06);
       playTone(659.25, 0.16, 0.09, 0.07);
-    } else if (type === "incorrect") {
+    } else if (type === "incorrect" || type === "wrong") {
       playTone(260, 0.14, 0, 0.06, "triangle");
       playTone(196, 0.18, 0.1, 0.06, "triangle");
     } else if (type === "complete") {

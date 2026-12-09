@@ -134,18 +134,22 @@
     box-shadow 160ms ease;
 }
 
-.auth-social-btn:hover {
+.auth-social-btn:hover:not(:disabled) {
   border-color: #b7c9e6;
   box-shadow: 0 6px 14px rgba(15, 36, 84, 0.1);
 }
 
-.auth-social-btn:active {
+.auth-social-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .auth-view-animate,
-  .auth-field-label {
+  .auth-field-label,
+  .auth-field,
+  .auth-field-icon,
+  .auth-primary-btn,
+  .auth-social-btn {
     animation: none;
     transition: none;
   }

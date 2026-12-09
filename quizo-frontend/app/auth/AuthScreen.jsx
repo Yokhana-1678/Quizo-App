@@ -446,7 +446,7 @@ export function AuthScreen({ initialMode = "login" }) {
           "--token-brand-ink-soft": "#0E295E",
           "--token-card-front": "#FFFFFF",
         }}
-        className="relative flex min-h-dvh flex-col overflow-x-hidden bg-white px-6 pb-10 pt-6 safe-top safe-bottom"
+        className="relative flex min-h-dvh flex-col overflow-x-hidden bg-white px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]"
       >
         <CrispAuthWaves />
 
@@ -456,7 +456,7 @@ export function AuthScreen({ initialMode = "login" }) {
             type="button"
             onClick={() => switchMode("login")}
             aria-label="Back to Login"
-            className="absolute left-4 top-4 z-20 flex h-12 w-12 cursor-pointer items-center justify-center rounded-full text-[#0B2252] transition hover:bg-[#EDF4FE] active:scale-95 safe-top"
+            className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-12 w-12 cursor-pointer items-center justify-center rounded-full text-[#0B2252] transition hover:bg-[#EDF4FE] active:scale-95"
           >
             <ArrowLeft className="h-6 w-6 stroke-[2.2]" />
           </button>

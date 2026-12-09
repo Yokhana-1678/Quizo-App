@@ -1,6 +1,7 @@
+import crypto from "node:crypto";
 import { query } from "../db/pool.js";
 import { resolveCurrentUser } from "../middleware/auth.js";
-import { HttpError, readJsonBody, sendJson } from "../utils/http.js";
+import { readJsonBody, sendJson, toSafeInt } from "../utils/http.js";
 import { recordQuizStreakActivity } from "../utils/streak.js";
 
 /**
@@ -422,14 +423,20 @@ export const dailyChallengeController = {
     const challenge = await ensureTodaysChallenge(today);
     const { user } = await resolveCurrentUser(req);
 
-    const score = Number(body.score || 0);
-    const accuracy = Number(body.accuracy || 0);
-    const correctCount = Number(body.correctCount || 0);
-    const totalQuestions = Number(body.totalQuestions || challenge.questions?.length || 5);
+    const totalQuestions = toSafeInt(
+      body.totalQuestions ?? challenge.questions?.length,
+      challenge.questions?.length || 5,
+      1,
+      100
+    );
+    const correctCount = toSafeInt(body.correctCount, 0, 0, totalQuestions);
+    const accuracy = toSafeInt(body.accuracy, 0, 0, 100);
+    const score = toSafeInt(body.score, 0, 0, 1_000_000);
     const answers = Array.isArray(body.answers) ? body.answers : [];
 
     // Compute real bonus points (base + accuracy bonus + streak bonus)
-    let nextStats = user?.stats || {};
+    const { daysUntilExpiry: _d, streakStatus: _s, ...rawStats } = user?.stats || {};
+    let nextStats = rawStats;
     if (user?.id) {
       nextStats = recordQuizStreakActivity(nextStats);
     }
@@ -456,16 +463,10 @@ export const dailyChallengeController = {
     if (streakDays >= 7) unlock("streak_7");
 
     const allBadgeIds = Array.from(existingBadges);
-    const userId = user?.id || `guest_${Date.now()}`;
+    const userId = user?.id || `guest_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
     if (user?.id) {
-      const existingComp = await query(
-        "SELECT id FROM daily_challenge_completions WHERE user_id = $1 AND challenge_date = $2 LIMIT 1",
-        [user.id, today]
-      );
-      const alreadyCompleted = existingComp.rows.length > 0;
-
-      await query(
+      const { rows: compRows } = await query(
         `INSERT INTO daily_challenge_completions
            (id, user_id, challenge_date, score, bonus_points, accuracy, correct_count, total_questions, badge_ids, answers)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb)
@@ -474,11 +475,17 @@ export const dailyChallengeController = {
            score = GREATEST(daily_challenge_completions.score, EXCLUDED.score),
            accuracy = GREATEST(daily_challenge_completions.accuracy, EXCLUDED.accuracy),
            correct_count = GREATEST(daily_challenge_completions.correct_count, EXCLUDED.correct_count),
-           badge_ids = EXCLUDED.badge_ids,
+           badge_ids = (
+             SELECT COALESCE(jsonb_agg(DISTINCT val), '[]'::jsonb)
+             FROM jsonb_array_elements_text(
+               COALESCE(daily_challenge_completions.badge_ids, '[]'::jsonb) || COALESCE(EXCLUDED.badge_ids, '[]'::jsonb)
+             ) AS val
+           ),
            answers = EXCLUDED.answers,
-           completed_at = NOW()`,
+           completed_at = NOW()
+         RETURNING (xmax = 0) AS inserted`,
         [
-          `dc_${Date.now()}`,
+          `dc_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
           user.id,
           today,
           score,
@@ -490,6 +497,16 @@ export const dailyChallengeController = {
           JSON.stringify(answers),
         ]
       );
+      const alreadyCompleted = !compRows[0]?.inserted;
+
+      const prevCount = Number(
+        nextStats.accuracyCount ??
+          (Number(nextStats.sessionsJoined || 0) + Number(nextStats.dailyChallengesCompleted || 0))
+      );
+      const prevSum = Number(nextStats.accuracySum ?? prevCount * Number(nextStats.avgAccuracy || 0));
+      const nextCount = alreadyCompleted ? Math.max(1, prevCount) : prevCount + 1;
+      const nextSum = alreadyCompleted ? prevSum : prevSum + accuracy;
+      const nextAvgAccuracy = Math.round(nextSum / nextCount);
 
       const updatedStats = {
         ...nextStats,
@@ -497,8 +514,10 @@ export const dailyChallengeController = {
         dailyChallengesCompleted:
           Number(nextStats.dailyChallengesCompleted || 0) + (alreadyCompleted ? 0 : 1),
         badges: allBadgeIds,
-        lastScore: score + totalBonus,
-        avgAccuracy: accuracy,
+        lastScore: score + (alreadyCompleted ? 0 : totalBonus),
+        avgAccuracy: nextAvgAccuracy,
+        accuracySum: nextSum,
+        accuracyCount: nextCount,
       };
 
       await query("UPDATE users SET stats = $1::jsonb WHERE id = $2", [
@@ -511,7 +530,7 @@ export const dailyChallengeController = {
           `INSERT INTO notifications (id, type, title, body, time_label, unread, action_code, action_type)
            VALUES ($1, 'score', $2, $3, 'Just now', TRUE, NULL, 'daily')`,
           [
-            `n_dc_${Date.now()}`,
+            `n_dc_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
             `Daily Challenge Complete! +${totalBonus} Bonus Pts`,
             `You scored ${accuracy}% on "${challenge.title}". Streak: ${streakDays} ${
               streakDays === 1 ? "day" : "days"

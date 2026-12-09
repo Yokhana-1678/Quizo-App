@@ -9,7 +9,7 @@ export function ProgressBar({ value = 0, max = 100, tone = "navy", className = "
 
   const fills = {
     navy: "bg-brand-blue",
-    lime: "bg-[#0A1D4D]",
+    lime: "bg-[#0A1D4D] dark:bg-[#3B82F6]",
     orange: "bg-[#F5820D]",
   };
 

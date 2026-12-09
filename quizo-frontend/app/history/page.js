@@ -37,11 +37,14 @@ export default function HistoryPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([sessionApi.getHistory(), notificationsApi.list()])
+    Promise.all([
+      sessionApi.getHistory().catch(() => []),
+      notificationsApi.list().catch(() => []),
+    ])
       .then(([hist, alerts]) => {
         if (!active) return;
-        setItems(hist);
-        setUnreadCount(alerts.filter((a) => a.unread).length);
+        setItems(Array.isArray(hist) ? hist : []);
+        setUnreadCount((Array.isArray(alerts) ? alerts : []).filter((a) => a.unread).length);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -57,7 +60,7 @@ export default function HistoryPage() {
       const matchesRole = filter === "all" || item.role === filter;
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
+        String(item.title || "").toLowerCase().includes(q) ||
         String(item.code || "").includes(q);
       return matchesRole && matchesQuery;
     });
@@ -102,7 +105,7 @@ export default function HistoryPage() {
         </div>
 
         {/* Search Input */}
-        <div className="quizo-input-wrap flex min-h-11.5 items-center gap-2.5 rounded-2xl border bg-surface px-3.5">
+        <div className="quizo-input-wrap flex min-h-11.5 items-center gap-2.5 rounded-2xl border px-3.5">
           <Search className="h-4 w-4 shrink-0 text-ink-muted" />
           <input
             type="search"
@@ -183,8 +186,8 @@ export default function HistoryPage() {
                     {item.type === "poll"
                       ? `${item.responseCount ?? item.participantCount} responses • Code ${item.code}`
                       : item.role === "joined"
-                        ? `${item.score} pts • ${item.accuracy}% accuracy • Rank #${item.rank}`
-                        : `${item.participantCount} trainees • ${item.avgAccuracy ?? 84}% avg accuracy`}
+                        ? `${item.score ?? 0} pts • ${item.accuracy ?? 0}% accuracy • Rank #${item.rank ?? "—"}`
+                        : `${item.participantCount} trainees • ${item.avgAccuracy ?? 0}% avg accuracy`}
                   </p>
                 </div>
 
@@ -232,9 +235,9 @@ export default function HistoryPage() {
                   <Trophy className="h-4 w-4 text-[#F5820D]" />
                   {selectedItem.type === "poll"
                     ? selectedItem.questionCount
-                    : selectedItem.score
+                    : selectedItem.score !== undefined && selectedItem.score !== null
                       ? `${selectedItem.score} pts`
-                      : `${selectedItem.avgAccuracy ?? 84}%`}
+                      : `${selectedItem.avgAccuracy ?? 0}%`}
                 </p>
               </Card>
             </div>
@@ -246,7 +249,9 @@ export default function HistoryPage() {
                 const target =
                   selectedItem.type === "poll"
                     ? `/poll?code=${selectedItem.code}`
-                    : `/results?code=${selectedItem.code}`;
+                    : selectedItem.role === "hosted"
+                      ? `/results?code=${selectedItem.code}&host=1`
+                      : `/results?code=${selectedItem.code}`;
                 setSelectedItem(null);
                 router.push(target);
               }}

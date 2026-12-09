@@ -1,6 +1,7 @@
+import crypto from "node:crypto";
 import { mapNotificationRow, query } from "../db/pool.js";
 import { resolveCurrentUser } from "../middleware/auth.js";
-import { readJsonBody, sendJson } from "../utils/http.js";
+import { readJsonBody, sendJson, toSafeInt } from "../utils/http.js";
 
 const NOTIF_COLS =
   "id, type, title, body, time_label, unread, action_code, action_type";
@@ -16,11 +17,11 @@ export const notificationController = {
   async createReminder(req, res) {
     const body = await readJsonBody(req);
     const { user } = await resolveCurrentUser(req);
-    const streakDays = Number(user?.stats?.currentStreakDays ?? body.streakDays ?? 0);
-    const daysLeft = Number(user?.stats?.daysUntilExpiry ?? body.daysLeft ?? 0);
+    const streakDays = toSafeInt(user?.stats?.currentStreakDays ?? body.streakDays, 0, 0, 10000);
+    const daysLeft = toSafeInt(user?.stats?.daysUntilExpiry ?? body.daysLeft, 0, 0, 30);
 
     const { rows: sessionRows } = await query(
-      "SELECT COUNT(*)::int AS count FROM sessions WHERE status = 'live'"
+      "SELECT COUNT(*)::int AS count FROM sessions WHERE status IN ('live', 'waiting', 'started')"
     );
     const liveCount = sessionRows[0]?.count || 0;
 
@@ -40,7 +41,7 @@ export const notificationController = {
           ? `${liveCount} live ${liveCount === 1 ? "session is" : "sessions are"} waiting — attend a quiz today to start your streak!`
           : "Attend or create a quiz today to start your 7-day streak!";
 
-    const id = `n_rem_${Date.now()}`;
+    const id = `n_rem_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const title = String(body.title || defaultTitle).trim();
     const message = String(body.body || defaultBody).trim();
     const type = body.type === "live" || body.type === "score" || body.type === "poll" ? body.type : "system";

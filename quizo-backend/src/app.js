@@ -12,11 +12,17 @@ export async function handleRequest(req, res) {
     return;
   }
 
-  const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-  const pathname = parsedUrl.pathname;
-  const method = (req.method || "GET").toUpperCase();
-
   try {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    } catch {
+      throw new HttpError(400, "Malformed request URL or Host header.");
+    }
+
+    const pathname = parsedUrl.pathname;
+    const method = (req.method || "GET").toUpperCase();
+
     const matched = resolveRoute(method, pathname);
     if (!matched) {
       sendJson(res, 404, { error: `Route not found: ${method} ${pathname}` });

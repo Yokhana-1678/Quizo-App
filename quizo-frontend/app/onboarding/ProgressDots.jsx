@@ -25,7 +25,7 @@ export function ProgressDots({ total, activeIndex, onSelect }) {
           >
             <span
               className={`block h-2.5 rounded-full transition-all duration-300 ease-out ${
-                active ? "w-6 bg-[#0A1D4D]" : "w-2.5 bg-[#D5E1F2]"
+                active ? "w-6 bg-[#0A1D4D] dark:bg-[#FF7A00]" : "w-2.5 bg-[#D5E1F2] dark:bg-[#2F3A56]"
               }`}
             />
           </button>

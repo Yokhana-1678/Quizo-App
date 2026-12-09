@@ -28,7 +28,7 @@ export function Modal({ open, onClose, title, children }) {
       onClick={onClose}
     >
       <div
-        className="animate-fade-up w-full max-w-107.5 rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-float safe-bottom sm:rounded-3xl"
+        className="animate-fade-up w-full max-w-107.5 rounded-t-3xl border border-border-subtle bg-surface px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-3">

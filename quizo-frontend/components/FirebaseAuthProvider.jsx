@@ -102,8 +102,18 @@ export function FirebaseAuthProvider({ children }) {
       setAuthReady(true);
     });
 
+    const syncEmailSession = () => {
+      if (!active) return;
+      setHasEmailSession(authApi.hasStoredSession());
+    };
+
+    window.addEventListener("quizo-auth-changed", syncEmailSession);
+    window.addEventListener("storage", syncEmailSession);
+
     return () => {
       active = false;
+      window.removeEventListener("quizo-auth-changed", syncEmailSession);
+      window.removeEventListener("storage", syncEmailSession);
       unsubscribe();
     };
   }, []);

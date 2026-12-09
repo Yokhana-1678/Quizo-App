@@ -161,6 +161,9 @@ function normalizeLoadedQuestions(rawList, sessionType = "quiz", fallbackTimer =
     const options = rawOpts.map((opt) =>
       typeof opt === "string" ? opt : String(opt?.label ?? "")
     );
+    const optionMeta = rawOpts.map((opt) =>
+      opt && typeof opt === "object" ? { id: opt.id || "", votes: Number(opt.votes || 0) } : null
+    );
     const minOpts = sessionType === "poll" ? 2 : 4;
     while (options.length < minOpts) options.push("");
     return {
@@ -171,6 +174,7 @@ function normalizeLoadedQuestions(rawList, sessionType = "quiz", fallbackTimer =
       imageUrl: q.imageUrl || "",
       imageName: q.imageName || "",
       options,
+      optionMeta,
       correctIndex: Math.max(0, Math.min(options.length - 1, Number(q.correctIndex ?? 0))),
       explanation: q.explanation || "",
       whyWrong: q.whyWrong || "",
@@ -803,17 +807,20 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
           timer: q.timer,
           imageUrl: q.imageUrl || "",
           options: q.options.map((opt, oi) => ({
-            id: `opt_${qi}_${oi}`,
+            id: q.optionMeta?.[oi]?.id || `opt_${qi}_${oi}`,
             label: opt.trim(),
-            votes: 0,
+            votes: Number(q.optionMeta?.[oi]?.votes || 0),
           })),
         }))
-      : questions.map((q) => ({
-          ...q,
-          prompt: q.prompt.trim(),
-          imageUrl: q.imageUrl || "",
-          options: q.options.map((o) => o.trim()),
-        }));
+      : questions.map((q) => {
+          const { optionMeta: _meta, ...rest } = q;
+          return {
+            ...rest,
+            prompt: q.prompt.trim(),
+            imageUrl: q.imageUrl || "",
+            options: q.options.map((o) => o.trim()),
+          };
+        });
 
   const handleStartQuiz = async () => {
     if (!validateSessionBeforeSave()) return;
@@ -832,7 +839,7 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
             startImmediately: true,
           });
       if (isEditMode && saved.status === "waiting") {
-        await sessionApi.startSession(saved.code).catch(() => {});
+        await sessionApi.startSession(saved.code);
       }
       resetQuizAttempt(saved.code);
       triggerHaptic("success");
@@ -1121,7 +1128,7 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <span className="text-[12px] font-semibold text-ink-secondary">
-                  Level &amp; Count:
+                  Difficulty Level:
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {DIFFICULTY_LEVELS.map(({ id, label, activeClass }) => (
@@ -1897,10 +1904,14 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
                     <div className="space-y-3.5">
                       {/* Question Prompt */}
                       <div>
-                        <label className="mb-1.5 block text-[13px] font-semibold text-ink-secondary">
+                        <label
+                          htmlFor={`question-prompt-${q.id}`}
+                          className="mb-1.5 block text-[13px] font-semibold text-ink-secondary"
+                        >
                           Question prompt
                         </label>
                         <textarea
+                          id={`question-prompt-${q.id}`}
                           rows={2}
                           value={q.prompt}
                           onChange={(e) => updateQuestion(qIdx, { prompt: e.target.value })}
@@ -1951,7 +1962,7 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
                               type="button"
                               disabled={uploadingQuestionImage}
                               onClick={() => handleOpenQuestionImagePicker(qIdx)}
-                              className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-[12.5px] font-bold text-ink transition hover:bg-subtle active:scale-[0.98]"
+                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-[12.5px] font-bold text-ink transition hover:bg-subtle active:scale-[0.98] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {uploadingQuestionImage && imageTargetIndex === qIdx ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1966,7 +1977,7 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
                             type="button"
                             disabled={uploadingQuestionImage}
                             onClick={() => handleOpenQuestionImagePicker(qIdx)}
-                            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2.5 text-[13px] font-bold text-ink shadow-xs transition hover:border-[#93B0E6] hover:bg-subtle active:scale-[0.98]"
+                            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2.5 text-[13px] font-bold text-ink shadow-xs transition hover:border-[#93B0E6] hover:bg-subtle active:scale-[0.98] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {uploadingQuestionImage && imageTargetIndex === qIdx ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
@@ -2143,7 +2154,7 @@ function CreateSessionContent({ initialMode = "quiz", editCode = "" }) {
                 type="button"
                 disabled={Boolean(submittingAction)}
                 onClick={() => handleGenerateCode(true)}
-                className="flex min-h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full border-[1.5px] border-[#FF7A00] bg-[#FFF3E6] px-5 text-[14.5px] font-extrabold text-[#C25E00] transition hover:bg-[#FFE6CC] active:scale-[0.985] disabled:opacity-60 dark:bg-[#FF7A00]/18 dark:text-[#FDBA74] dark:hover:bg-[#FF7A00]/28"
+                className="flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-[#FF7A00] bg-[#FFF3E6] px-5 text-[14.5px] font-extrabold text-[#C25E00] transition hover:bg-[#FFE6CC] active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#FF7A00]/18 dark:text-[#FDBA74] dark:hover:bg-[#FF7A00]/28"
               >
                 {submittingAction === "regen" ? (
                   <Loader2 className="h-4.5 w-4.5 animate-spin" />

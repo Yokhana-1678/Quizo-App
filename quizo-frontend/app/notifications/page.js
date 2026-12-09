@@ -38,7 +38,10 @@ export default function NotificationsPage() {
     notificationsApi
       .list()
       .then((data) => {
-        if (active) setItems(data);
+        if (active) setItems(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (active) setItems([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -53,16 +56,28 @@ export default function NotificationsPage() {
 
   const handleMarkAllRead = async () => {
     triggerHaptic("light");
-    const updated = await notificationsApi.markAllRead();
-    setItems(updated);
-    toast({ title: "All notifications marked as read", variant: "success" });
+    try {
+      const updated = await notificationsApi.markAllRead();
+      setItems(Array.isArray(updated) ? updated : []);
+      toast({ title: "All notifications marked as read", variant: "success" });
+    } catch (err) {
+      toast({
+        title: "Could not mark notifications read",
+        description: err?.message || "Please try again.",
+        variant: "error",
+      });
+    }
   };
 
   const handleTapItem = async (item) => {
     triggerHaptic("light");
     if (item.unread) {
-      const updated = await notificationsApi.markOneRead(item.id);
-      setItems(updated);
+      try {
+        const updated = await notificationsApi.markOneRead(item.id);
+        if (Array.isArray(updated)) setItems(updated);
+      } catch {
+        // Still allow navigation even if marking read fails transiently
+      }
     }
     if (item.actionType === "quiz" && item.actionCode) {
       router.push(`/lobby?code=${item.actionCode}`);

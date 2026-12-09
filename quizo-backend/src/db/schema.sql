@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS session_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_session_history_created_at ON session_history (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_session_history_code ON session_history (code);
 
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,

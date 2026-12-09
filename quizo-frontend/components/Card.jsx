@@ -31,14 +31,15 @@ export function Card({
   };
 
   const Component = onClick ? "button" : "div";
+  const hasCustomShadow = tint === "plum" || tint === "navy";
 
   return (
     <Component
       type={onClick ? "button" : undefined}
       onClick={onClick}
-      className={`w-full rounded-2xl text-left shadow-card transition duration-150 ${
-        tints[tint] || tints.default
-      } ${paddings[padding] || paddings.md} ${
+      className={`w-full rounded-2xl text-left transition duration-150 ${
+        hasCustomShadow ? "" : "shadow-card"
+      } ${tints[tint] || tints.default} ${paddings[padding] || paddings.md} ${
         onClick ? "cursor-pointer active:scale-[0.985]" : ""
       } ${className}`}
       {...props}

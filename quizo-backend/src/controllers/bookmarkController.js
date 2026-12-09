@@ -1,6 +1,7 @@
+import crypto from "node:crypto";
 import { query } from "../db/pool.js";
 import { resolveCurrentUser } from "../middleware/auth.js";
-import { HttpError, readJsonBody, sendJson } from "../utils/http.js";
+import { HttpError, readJsonBody, sendJson, toSafeInt } from "../utils/http.js";
 
 const SAVED_COLS =
   "id, user_id, source_type, session_code, session_title, question_id, prompt, image_url, options, correct_index, explanation, why_wrong, created_at";
@@ -52,9 +53,9 @@ export const bookmarkController = {
       return sendJson(res, 200, mapSavedRow(existing.rows[0]));
     }
 
-    const id = `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = `bm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const options = Array.isArray(body.options) ? body.options : [];
-    const correctIndex = Number(body.correctIndex ?? 0);
+    const correctIndex = toSafeInt(body.correctIndex, 0, 0, Math.max(0, options.length - 1));
 
     const { rows } = await query(
       `INSERT INTO saved_questions

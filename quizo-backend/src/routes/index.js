@@ -8,7 +8,7 @@ import { battleController } from "../controllers/battleController.js";
 import { rankingController } from "../controllers/rankingController.js";
 import { query } from "../db/pool.js";
 import { env } from "../config/env.js";
-import { sendJson } from "../utils/http.js";
+import { HttpError, sendJson } from "../utils/http.js";
 
 /**
  * Declarative REST Route Table for Quizo Backend
@@ -101,7 +101,11 @@ function matchPattern(pattern, pathname) {
   for (let i = 0; i < patternParts.length; i++) {
     const p = patternParts[i];
     if (p.startsWith(":")) {
-      params[p.slice(1)] = decodeURIComponent(pathParts[i]);
+      try {
+        params[p.slice(1)] = decodeURIComponent(pathParts[i]);
+      } catch {
+        throw new HttpError(400, "Malformed URL parameter.");
+      }
     } else if (p !== pathParts[i]) {
       return null;
     }

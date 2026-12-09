@@ -27,8 +27,8 @@ export function PollBar({ label, votes = 0, totalVotes = 0, isUserChoice = false
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border bg-surface p-3.5 transition duration-200 ${
-        isUserChoice ? "border-2 border-choice-active-border" : "border-border-subtle"
+      className={`relative overflow-hidden rounded-2xl bg-surface p-3.5 transition duration-200 ${
+        isUserChoice ? "border-2 border-choice-active-border" : "border border-border-subtle"
       }`}
     >
       {/* Animated Fill Layer */}

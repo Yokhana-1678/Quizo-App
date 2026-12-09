@@ -267,90 +267,74 @@
   --shadow-float: var(--elevation-float);
 }
 
-/* Base mobile rules: no horizontal overflow, smooth tap feedback */
-html,
-body {
-  max-width: 100%;
-  overflow-x: hidden;
-  background-color: var(--token-canvas);
-  color: var(--token-ink);
-  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  /* Base mobile rules: no horizontal overflow, smooth tap feedback */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+    background-color: var(--token-canvas);
+    color: var(--token-ink);
+    font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
-/* Reusable input styling without variant utility conflicts */
-.quizo-input-wrap {
-  background-color: var(--token-input-bg);
-  border-color: var(--token-input-border);
-  box-shadow: 0 1px 2px rgba(15, 31, 77, 0.03);
-}
-.quizo-input-wrap:focus-within {
-  background-color: var(--token-input-focus-bg);
-  border-color: var(--token-input-focus-border);
-  box-shadow: 0 0 0 4px var(--token-input-focus-ring);
-}
-.quizo-input-wrap-error {
-  background-color: var(--token-error-bg);
-  border-color: var(--token-error);
-}
-.quizo-input-wrap-error:focus-within {
-  background-color: var(--token-input-focus-bg);
-  border-color: var(--token-error);
-  box-shadow: 0 0 0 3.5px rgba(220, 38, 38, 0.18);
+@layer components {
+  /* Reusable input styling without variant utility conflicts */
+  .quizo-input-wrap {
+    background-color: var(--token-input-bg);
+    border-color: var(--token-input-border);
+    box-shadow: 0 1px 2px rgba(15, 31, 77, 0.03);
+  }
+  .quizo-input-wrap:focus-within {
+    background-color: var(--token-input-focus-bg);
+    border-color: var(--token-input-focus-border);
+    box-shadow: 0 0 0 4px var(--token-input-focus-ring);
+  }
+  .quizo-input-wrap-error {
+    background-color: var(--token-error-bg);
+    border-color: var(--token-error);
+  }
+  .quizo-input-wrap-error:focus-within {
+    background-color: var(--token-input-focus-bg);
+    border-color: var(--token-error);
+    box-shadow: 0 0 0 3.5px rgba(220, 38, 38, 0.18);
+  }
+
+  .quizo-input-field {
+    color: var(--token-ink);
+    font-weight: 600;
+  }
+  .quizo-input-field::placeholder {
+    color: var(--token-ink-secondary);
+    font-weight: 500;
+  }
+
+  .quizo-code-surface {
+    background-color: var(--token-surface);
+    color: var(--token-ink);
+    border-color: var(--token-border-subtle);
+  }
+  .quizo-code-surface::placeholder {
+    color: var(--token-ink-muted);
+  }
+  .quizo-code-surface:focus {
+    border-color: var(--token-input-focus-border);
+    box-shadow: 0 0 0 2px var(--token-input-focus-ring);
+  }
+  .quizo-code-surface.quizo-code-error,
+  .quizo-code-surface.quizo-code-error:focus {
+    border-color: var(--token-error);
+  }
 }
 
-.quizo-input-field {
-  color: var(--token-ink);
-  font-weight: 600;
-}
-.quizo-input-field::placeholder {
-  color: var(--token-ink-secondary);
-  font-weight: 500;
-}
-
-.quizo-lime-input {
-  color: #14171f;
-  font-weight: 500;
-}
-.quizo-lime-input::placeholder {
-  color: #8a94a6;
-  font-weight: 400;
-}
-
-.quizo-code-lime {
-  background-color: #ffffff;
-  color: #14171f;
-  border-color: rgba(255, 255, 255, 0.85);
-}
-.quizo-code-lime::placeholder {
-  color: #8a94a6;
-}
-.quizo-code-lime:focus {
-  border-color: #1d112d;
-  box-shadow: 0 0 0 2px rgba(29, 17, 45, 0.2);
-}
-.quizo-code-surface {
-  background-color: var(--token-surface);
-  color: var(--token-ink);
-  border-color: var(--token-border-subtle);
-}
-.quizo-code-surface::placeholder {
-  color: var(--token-ink-muted);
-}
-.quizo-code-surface:focus {
-  border-color: var(--token-input-focus-border);
-  box-shadow: 0 0 0 2px var(--token-input-focus-ring);
-}
-.quizo-code-error {
-  border-color: var(--token-error) !important;
-}
-
-/* Safe area helper classes for notched Android/iOS screens */
-.safe-top {
+/* Safe area helper utilities for notched Android/iOS screens */
+@utility safe-top {
   padding-top: max(18px, env(safe-area-inset-top));
 }
 
-.safe-bottom {
+@utility safe-bottom {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 
@@ -411,4 +395,12 @@ body {
 
 .animate-confetti {
   animation: confettiFall 2.1s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-warn-pulse,
+  .animate-confetti {
+    animation: none;
+  }
 }

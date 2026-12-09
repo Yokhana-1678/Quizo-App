@@ -21,15 +21,6 @@ const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 
-let otpSchemaEnsured = false;
-
-async function ensureOtpSchema() {
-  if (otpSchemaEnsured) return;
-  await query("ALTER TABLE password_reset_otps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0");
-  await query("ALTER TABLE password_reset_otps ADD COLUMN IF NOT EXISTS reset_token TEXT");
-  otpSchemaEnsured = true;
-}
-
 export const authController = {
   async getSessionState(req, res) {
     const { user, isAuthenticated } = await resolveCurrentUser(req);
@@ -61,7 +52,7 @@ export const authController = {
       throw new HttpError(409, "An account with this email already exists. Please log in.");
     }
 
-    const id = `usr_${Date.now()}`;
+    const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const rollNo = String(body.rollNo || "").trim();
     const department = String(body.department || "").trim();
     const defaultStats = {
@@ -76,12 +67,21 @@ export const authController = {
       lastQuizActivityAt: null,
     };
 
-    const { rows } = await query(
-      `INSERT INTO users (id, name, email, password_hash, roll_no, department, avatar_url, stats)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-       RETURNING ${USER_COLS}`,
-      [id, name, email, hashPassword(password), rollNo, department, "", JSON.stringify(defaultStats)]
-    );
+    let rows;
+    try {
+      const inserted = await query(
+        `INSERT INTO users (id, name, email, password_hash, roll_no, department, avatar_url, stats)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+         RETURNING ${USER_COLS}`,
+        [id, name, email, hashPassword(password), rollNo, department, "", JSON.stringify(defaultStats)]
+      );
+      rows = inserted.rows;
+    } catch (err) {
+      if (err?.code === "23505") {
+        throw new HttpError(409, "An account with this email already exists. Please log in.");
+      }
+      throw err;
+    }
 
     const user = mapUserRow(rows[0]);
     const token = signToken({ sub: user.id, email: user.email });
@@ -133,7 +133,7 @@ export const authController = {
       throw new HttpError(401, err?.message || "Invalid or expired Firebase authentication token.");
     }
 
-    const email = claims.email || String(body.email || "").trim().toLowerCase();
+    const email = claims.email;
     if (!EMAIL_REGEX.test(email)) {
       throw new HttpError(400, "Your Firebase account did not provide a valid email address.");
     }
@@ -148,11 +148,26 @@ export const authController = {
         .replace(/\b\w/g, (ch) => ch.toUpperCase());
     const avatarUrl = claims.picture || String(body.photoURL || "").trim();
 
-    // Prevent duplicate user profiles by matching either Firebase UID or existing email
-    const existing = await query(
-      `SELECT ${USER_COLS} FROM users WHERE id = $1 OR LOWER(email) = $2 LIMIT 1`,
-      [firebaseUserId, email]
+    // Match by Firebase UID first; only auto-link by email if Firebase verified ownership
+    let existing = await query(
+      `SELECT ${USER_COLS} FROM users WHERE id = $1 LIMIT 1`,
+      [firebaseUserId]
     );
+    if (!existing.rows[0]) {
+      const emailLookup = await query(
+        `SELECT ${USER_COLS} FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [email]
+      );
+      if (emailLookup.rows[0]) {
+        if (!claims.emailVerified) {
+          throw new HttpError(
+            403,
+            "Please verify your email address before linking it to an existing Quizo account."
+          );
+        }
+        existing = emailLookup;
+      }
+    }
 
     let user;
     let isNewUser = false;
@@ -183,20 +198,40 @@ export const authController = {
         lastQuizActivityAt: null,
       };
       const randomSecret = crypto.randomBytes(32).toString("hex");
-      const { rows } = await query(
-        `INSERT INTO users (id, name, email, password_hash, roll_no, department, avatar_url, stats)
-         VALUES ($1, $2, $3, $4, '', 'Learner', $5, $6::jsonb)
-         RETURNING ${USER_COLS}`,
-        [
-          firebaseUserId,
-          displayName || "Quizo Learner",
-          email,
-          hashPassword(randomSecret),
-          avatarUrl,
-          JSON.stringify(defaultStats),
-        ]
-      );
-      user = mapUserRow(rows[0]);
+      try {
+        const { rows } = await query(
+          `INSERT INTO users (id, name, email, password_hash, roll_no, department, avatar_url, stats)
+           VALUES ($1, $2, $3, $4, '', 'Learner', $5, $6::jsonb)
+           ON CONFLICT (id) DO UPDATE
+           SET name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name),
+               avatar_url = COALESCE(NULLIF(EXCLUDED.avatar_url, ''), users.avatar_url)
+           RETURNING ${USER_COLS}`,
+          [
+            firebaseUserId,
+            displayName || "Quizo Learner",
+            email,
+            hashPassword(randomSecret),
+            avatarUrl,
+            JSON.stringify(defaultStats),
+          ]
+        );
+        user = mapUserRow(rows[0]);
+      } catch (err) {
+        if (err?.code === "23505" && claims.emailVerified) {
+          const raced = await query(
+            `SELECT ${USER_COLS} FROM users WHERE id = $1 OR LOWER(email) = $2 LIMIT 1`,
+            [firebaseUserId, email]
+          );
+          if (raced.rows[0]) {
+            isNewUser = false;
+            user = mapUserRow(raced.rows[0]);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     }
 
     const token = signToken({ sub: user.id, email: user.email, firebaseUid: claims.uid });
@@ -221,8 +256,6 @@ export const authController = {
     if (!EMAIL_REGEX.test(email)) {
       throw new HttpError(400, "Enter a valid email address to receive a reset code.");
     }
-
-    await ensureOtpSchema();
 
     const userLookup = await query(
       "SELECT id, name, email FROM users WHERE LOWER(email) = $1 LIMIT 1",
@@ -295,15 +328,13 @@ export const authController = {
       throw new HttpError(400, "Enter all 4 digits of the verification code.");
     }
 
-    await ensureOtpSchema();
-
     const { rows } = await query(
-      "SELECT email, code, expires_at, attempts FROM password_reset_otps WHERE email = $1 LIMIT 1",
+      "SELECT email, code, expires_at, verified, attempts FROM password_reset_otps WHERE email = $1 LIMIT 1",
       [email]
     );
 
     const record = rows[0];
-    if (!record) {
+    if (!record || record.verified || !record.code) {
       throw new HttpError(400, "No active reset code found. Please request a new code.");
     }
     if (Date.now() > Number(record.expires_at)) {
@@ -322,7 +353,14 @@ export const authController = {
 
     const isValidCode = verifyOtpSecret(`otp:${email}`, otp, record.code);
     if (!isValidCode) {
-      const nextAttempts = currentAttempts + 1;
+      const { rows: updatedRows } = await query(
+        `UPDATE password_reset_otps
+         SET attempts = attempts + 1
+         WHERE email = $1 AND verified = FALSE
+         RETURNING attempts`,
+        [email]
+      );
+      const nextAttempts = Number(updatedRows[0]?.attempts || currentAttempts + 1);
       if (nextAttempts >= OTP_MAX_ATTEMPTS) {
         await query("DELETE FROM password_reset_otps WHERE email = $1", [email]);
         throw new HttpError(
@@ -330,10 +368,6 @@ export const authController = {
           "Too many incorrect attempts. Please request a new 4-digit reset code."
         );
       }
-      await query("UPDATE password_reset_otps SET attempts = $1 WHERE email = $2", [
-        nextAttempts,
-        email,
-      ]);
       const remaining = OTP_MAX_ATTEMPTS - nextAttempts;
       throw new HttpError(
         400,
@@ -345,12 +379,16 @@ export const authController = {
     const resetTokenHash = hashOtpSecret(`reset:${email}`, resetToken);
     const resetExpiresAt = Date.now() + 10 * 60 * 1000;
 
-    await query(
+    const { rows: verifiedRows } = await query(
       `UPDATE password_reset_otps
-       SET verified = TRUE, reset_token = $1, expires_at = $2, updated_at = NOW()
-       WHERE email = $3`,
+       SET verified = TRUE, code = '', reset_token = $1, expires_at = $2, updated_at = NOW()
+       WHERE email = $3 AND verified = FALSE
+       RETURNING email`,
       [resetTokenHash, resetExpiresAt, email]
     );
+    if (!verifiedRows[0]) {
+      throw new HttpError(400, "This reset code has already been used. Please request a new code.");
+    }
 
     return sendJson(res, 200, { verified: true, email, resetToken });
   },
@@ -368,7 +406,6 @@ export const authController = {
     const newHash = hashPassword(newPassword);
 
     if (email) {
-      await ensureOtpSchema();
       const otpCheck = await query(
         "SELECT verified, expires_at, reset_token FROM password_reset_otps WHERE email = $1 LIMIT 1",
         [email]
@@ -391,6 +428,17 @@ export const authController = {
       const { user } = await resolveCurrentUser(req);
       if (!user?.id) {
         throw new HttpError(401, "You must be signed in to change your password.");
+      }
+      const currentPassword = String(body.currentPassword || "");
+      if (!currentPassword) {
+        throw new HttpError(400, "Please enter your current password.");
+      }
+      const { rows: pwRows } = await query(
+        "SELECT password_hash FROM users WHERE id = $1 LIMIT 1",
+        [user.id]
+      );
+      if (!pwRows[0] || !verifyPassword(currentPassword, pwRows[0].password_hash)) {
+        throw new HttpError(401, "Current password is incorrect.");
       }
       await query("UPDATE users SET password_hash = $1 WHERE id = $2", [newHash, user.id]);
     }

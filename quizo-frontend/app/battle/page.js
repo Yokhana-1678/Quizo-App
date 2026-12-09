@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -67,7 +67,7 @@ function QuizBattleContent() {
   const [hostName, setHostName] = useState("");
   const [questionSource, setQuestionSource] = useState("daily"); // "quiz" | "daily" | "custom"
   const [selectedQuizCode, setSelectedQuizCode] = useState("");
-  const [customQuestions, setCustomQuestions] = useState([makeCustomBattleQ(1)]);
+  const [customQuestions, setCustomQuestions] = useState(() => [makeCustomBattleQ(1)]);
   const [creating, setCreating] = useState(false);
 
   // Join Battle form
@@ -125,17 +125,23 @@ function QuizBattleContent() {
     };
   }, [urlCode]);
 
-  // Real-time polling when inside a Battle Room (every 1.5s against Neon Postgres)
+  // Real-time polling when inside a Battle Room (stops automatically once finished)
   const battleCode = activeBattle?.code || "";
+  const battleStatus = activeBattle?.status || "";
   useEffect(() => {
-    if (!battleCode) return;
+    if (!battleCode || battleStatus === "finished") return;
     let active = true;
+    let inFlight = false;
     const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const latest = await battleApi.getByCode(battleCode);
         if (active) setActiveBattle(latest);
       } catch {
         // Ignore transient network poll error
+      } finally {
+        inFlight = false;
       }
     };
     const interval = setInterval(poll, 1500);
@@ -143,28 +149,49 @@ function QuizBattleContent() {
       active = false;
       clearInterval(interval);
     };
-  }, [battleCode]);
+  }, [battleCode, battleStatus]);
 
   const currentQuestion = activeBattle?.questions?.[qIndex] || null;
   const myPlayerRecord = (activeBattle?.players || []).find(
     (p) => (playerId && p.id === playerId) || (playerName && p.name === playerName)
   );
+  const isBattleHost = Boolean(
+    activeBattle?.hostId &&
+      ((playerId && activeBattle.hostId === playerId) || (user?.id && activeBattle.hostId === user.id))
+  );
   const iAmFinished = Boolean(myPlayerRecord?.finished);
   const isPlayingLive = activeBattle?.status === "live" && !iAmFinished && Boolean(currentQuestion);
 
+  const activeBattleRef = useRef(activeBattle);
+  const currentQuestionRef = useRef(currentQuestion);
+  const secondsLeftRef = useRef(secondsLeft);
+  const revealedRef = useRef(revealed);
+  const submittingAnswerRef = useRef(false);
+
+  useEffect(() => {
+    activeBattleRef.current = activeBattle;
+    currentQuestionRef.current = currentQuestion;
+    secondsLeftRef.current = secondsLeft;
+    revealedRef.current = revealed;
+  }, [activeBattle, currentQuestion, secondsLeft, revealed]);
+
   const handleSubmitBattleAnswer = useCallback(
     async (chosenIdx) => {
-      if (!activeBattle || revealed || !currentQuestion) return;
+      const battle = activeBattleRef.current;
+      const question = currentQuestionRef.current;
+      if (!battle || revealedRef.current || submittingAnswerRef.current || !question) return;
+      submittingAnswerRef.current = true;
+      revealedRef.current = true;
       setSelectedIdx(chosenIdx);
       setRevealed(true);
 
       try {
-        const res = await battleApi.submitAnswer(activeBattle.code, {
+        const res = await battleApi.submitAnswer(battle.code, {
           playerId,
           playerName: playerName || user?.name || "Player",
           questionIndex: qIndex,
           selectedIndex: chosenIdx,
-          remainingSeconds: secondsLeft,
+          remainingSeconds: secondsLeftRef.current,
         });
         setActiveBattle(res.battle);
         setLastFeedback({ isCorrect: res.isCorrect, earned: res.earned });
@@ -172,31 +199,33 @@ function QuizBattleContent() {
           playSound("correct");
           triggerHaptic("success");
         } else {
-          playSound("wrong");
+          playSound("incorrect");
           triggerHaptic("error");
         }
       } catch (err) {
+        revealedRef.current = false;
+        setRevealed(false);
+        setSelectedIdx(null);
         toast({ title: "Answer sync error", description: err.message, variant: "error" });
+      } finally {
+        submittingAnswerRef.current = false;
       }
     },
-    [activeBattle, currentQuestion, playerId, playerName, qIndex, revealed, secondsLeft, toast, user]
+    [playerId, playerName, qIndex, toast, user]
   );
 
-  // Per-question live battle countdown timer
+  // Per-question live battle countdown timer (clean 1s setTimeout without polling jitter)
   useEffect(() => {
     if (!isPlayingLive || revealed) return;
-    const tick = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(tick);
-          handleSubmitBattleAnswer(null);
-          return 0;
-        }
-        return prev - 1;
-      });
+    if (secondsLeft <= 0) {
+      handleSubmitBattleAnswer(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
-    return () => clearInterval(tick);
-  }, [isPlayingLive, revealed, handleSubmitBattleAnswer]);
+    return () => clearTimeout(timer);
+  }, [isPlayingLive, revealed, secondsLeft, handleSubmitBattleAnswer]);
 
   const handleCreateBattle = async (e) => {
     e.preventDefault();
@@ -251,6 +280,8 @@ function QuizBattleContent() {
       setQIndex(0);
       setSelectedIdx(null);
       setRevealed(false);
+      setLastFeedback(null);
+      setSavedPrompts({});
       setSecondsLeft(res.battle.questions?.[0]?.timer || 25);
       triggerHaptic("success");
       toast({
@@ -282,6 +313,8 @@ function QuizBattleContent() {
       setQIndex(0);
       setSelectedIdx(null);
       setRevealed(false);
+      setLastFeedback(null);
+      setSavedPrompts({});
       setSecondsLeft(res.battle.questions?.[0]?.timer || 25);
       triggerHaptic("success");
       toast({
@@ -301,11 +334,12 @@ function QuizBattleContent() {
     setStarting(true);
     triggerHaptic("medium");
     try {
-      const started = await battleApi.start(activeBattle.code);
+      const started = await battleApi.start(activeBattle.code, playerId);
       setActiveBattle(started);
       setQIndex(0);
       setSelectedIdx(null);
       setRevealed(false);
+      setLastFeedback(null);
       setSecondsLeft(started.questions?.[0]?.timer || 25);
     } catch (err) {
       toast({ title: "Could not start battle", description: err.message, variant: "error" });
@@ -462,28 +496,36 @@ function QuizBattleContent() {
               <form onSubmit={handleCreateBattle} className="space-y-3.5">
                 <Card padding="md" className="space-y-3">
                   <div>
-                    <label className="mb-1 block text-[12.5px] font-bold text-ink-secondary">
+                    <label
+                      htmlFor="battle-host-name"
+                      className="mb-1 block text-[12.5px] font-bold text-ink-secondary"
+                    >
                       Your Battle Name
                     </label>
                     <input
+                      id="battle-host-name"
                       type="text"
                       value={hostName}
                       onChange={(e) => setHostName(e.target.value)}
                       placeholder="Enter your name"
-                      className="quizo-input-wrap w-full rounded-2xl border bg-subtle px-3.5 py-2.5 text-[14px] font-semibold text-ink focus:outline-none"
+                      className="quizo-input-wrap w-full rounded-2xl border px-3.5 py-2.5 text-[14px] font-semibold text-ink focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[12.5px] font-bold text-ink-secondary">
+                    <label
+                      htmlFor="battle-title"
+                      className="mb-1 block text-[12.5px] font-bold text-ink-secondary"
+                    >
                       Battle Title
                     </label>
                     <input
+                      id="battle-title"
                       type="text"
                       value={battleTitle}
                       onChange={(e) => setBattleTitle(e.target.value)}
                       placeholder="e.g. Friday Friends Showdown"
-                      className="quizo-input-wrap w-full rounded-2xl border bg-subtle px-3.5 py-2.5 text-[14px] font-semibold text-ink focus:outline-none"
+                      className="quizo-input-wrap w-full rounded-2xl border px-3.5 py-2.5 text-[14px] font-semibold text-ink focus:outline-none"
                     />
                   </div>
 
@@ -580,42 +622,57 @@ function QuizBattleContent() {
                             className="quizo-input-field w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-[13px] focus:outline-none"
                           />
                           <div className="grid grid-cols-2 gap-1.5">
-                            {cq.options.map((opt, oi) => (
-                              <button
-                                key={oi}
-                                type="button"
-                                onClick={() =>
-                                  setCustomQuestions((prev) =>
-                                    prev.map((x, idx) =>
-                                      idx === ci ? { ...x, correctIndex: oi } : x
-                                    )
-                                  )
-                                }
-                                className="text-left"
-                              >
-                                <input
-                                  type="text"
-                                  value={opt}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) =>
-                                    setCustomQuestions((prev) =>
-                                      prev.map((x, idx) => {
-                                        if (idx !== ci) return x;
-                                        const nextOpts = [...x.options];
-                                        nextOpts[oi] = e.target.value;
-                                        return { ...x, options: nextOpts };
-                                      })
-                                    )
-                                  }
-                                  placeholder={`Option ${oi + 1}${cq.correctIndex === oi ? " (Correct)" : ""}`}
-                                  className={`w-full rounded-xl border px-2.5 py-2 text-[12px] text-ink focus:outline-none ${
-                                    cq.correctIndex === oi
-                                      ? "border-[#22A06B] bg-[#E8F7F0] font-bold dark:border-[#4ADE80] dark:bg-[#15803D]/25"
+                            {cq.options.map((opt, oi) => {
+                              const isCorrectOpt = cq.correctIndex === oi;
+                              return (
+                                <div
+                                  key={oi}
+                                  className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 ${
+                                    isCorrectOpt
+                                      ? "border-[#22A06B] bg-[#E8F7F0] dark:border-[#4ADE80] dark:bg-[#15803D]/25"
                                       : "border-border-subtle bg-surface"
                                   }`}
-                                />
-                              </button>
-                            ))}
+                                >
+                                  <button
+                                    type="button"
+                                    aria-label={`Mark Option ${oi + 1} as correct answer`}
+                                    aria-pressed={isCorrectOpt}
+                                    onClick={() =>
+                                      setCustomQuestions((prev) =>
+                                        prev.map((x, idx) =>
+                                          idx === ci ? { ...x, correctIndex: oi } : x
+                                        )
+                                      )
+                                    }
+                                    className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[10px] font-extrabold transition ${
+                                      isCorrectOpt
+                                        ? "border-[#22A06B] bg-[#22A06B] text-white"
+                                        : "border-border-strong bg-canvas text-ink-secondary hover:border-[#22A06B]"
+                                    }`}
+                                  >
+                                    {isCorrectOpt ? "✓" : oi + 1}
+                                  </button>
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    onChange={(e) =>
+                                      setCustomQuestions((prev) =>
+                                        prev.map((x, idx) => {
+                                          if (idx !== ci) return x;
+                                          const nextOpts = [...x.options];
+                                          nextOpts[oi] = e.target.value;
+                                          return { ...x, options: nextOpts };
+                                        })
+                                      )
+                                    }
+                                    placeholder={`Option ${oi + 1}${isCorrectOpt ? " (Correct)" : ""}`}
+                                    className={`min-w-0 flex-1 bg-transparent py-0.5 text-[12px] text-ink focus:outline-none ${
+                                      isCorrectOpt ? "font-bold" : ""
+                                    }`}
+                                  />
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
@@ -640,7 +697,7 @@ function QuizBattleContent() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="flex min-h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition active:scale-[0.985] disabled:opacity-60"
+                  className="flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {creating ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -660,22 +717,26 @@ function QuizBattleContent() {
                     <CodeInput value={joinCode} onChange={setJoinCode} variant="surface" />
 
                     <div>
-                      <label className="mb-1 block text-[12px] font-bold text-ink-secondary">
+                      <label
+                        htmlFor="battle-join-name"
+                        className="mb-1 block text-[12px] font-bold text-ink-secondary"
+                      >
                         Your Challenger Name
                       </label>
                       <input
+                        id="battle-join-name"
                         type="text"
                         value={joinName}
                         onChange={(e) => setJoinName(e.target.value)}
                         placeholder="Enter your name"
-                        className="quizo-input-wrap w-full rounded-full border bg-subtle px-3.5 py-2.5 text-[13.5px] font-semibold focus:outline-none"
+                        className="quizo-input-wrap w-full rounded-full border px-3.5 py-2.5 text-[13.5px] font-semibold focus:outline-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={joining}
-                      className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#FF7A00] px-5 text-[15px] font-extrabold text-white shadow-card transition active:scale-[0.985] disabled:opacity-60"
+                      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#FF7A00] px-5 text-[15px] font-extrabold text-white shadow-card transition active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span>{joining ? "Joining Arena..." : "Join Live Battle"}</span>
                       <ArrowRight className="h-4.5 w-4.5" />
@@ -788,15 +849,29 @@ function QuizBattleContent() {
               </div>
             </Card>
 
-            <button
-              type="button"
-              disabled={starting}
-              onClick={handleStartBattle}
-              className="flex min-h-13.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[16px] font-extrabold text-white shadow-[0_8px_22px_rgba(255,122,0,0.38)] transition active:scale-[0.985] disabled:opacity-60"
-            >
-              <Play className="h-5 w-5 fill-white" />
-              <span>{starting ? "Starting..." : "Start Live Battle Now"}</span>
-            </button>
+            {isBattleHost ? (
+              <button
+                type="button"
+                disabled={starting}
+                onClick={handleStartBattle}
+                className="flex min-h-13.5 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[16px] font-extrabold text-white shadow-[0_8px_22px_rgba(255,122,0,0.38)] transition active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Play className="h-5 w-5 fill-white" />
+                <span>{starting ? "Starting..." : "Start Live Battle Now"}</span>
+              </button>
+            ) : (
+              <Card tint="lime" padding="md" className="text-center">
+                <div className="flex flex-col items-center gap-2 py-1">
+                  <Loader2 className="h-5 w-5 animate-spin text-[#FF7A00]" />
+                  <p className="text-[14.5px] font-extrabold text-ink">
+                    Waiting for {activeBattle.hostName || "Host"} to Start
+                  </p>
+                  <p className="text-[12px] text-ink-secondary">
+                    The battle will begin automatically as soon as the host taps Start.
+                  </p>
+                </div>
+              </Card>
+            )}
           </div>
         ) : isPlayingLive ? (
           /* ================= LIVE BATTLE ARENA ================= */
@@ -809,7 +884,7 @@ function QuizBattleContent() {
                   LIVE SCORES
                 </span>
                 <span className="num-tabular text-white/80">
-                  Q {qIndex + 1}/{activeBattle.questions.length} • {secondsLeft}s
+                  Q {qIndex + 1}/{activeBattle.questions?.length || 0} • {secondsLeft}s
                 </span>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-0.5">
@@ -824,10 +899,10 @@ function QuizBattleContent() {
                   >
                     <div className="min-w-0">
                       <p className="truncate text-[11.5px] font-extrabold">
-                        #{p.rank} {p.name.split(" ")[0]}
+                        #{p.rank} {String(p.name || "Player").split(" ")[0]}
                       </p>
                       <p className="num-tabular text-[10px] opacity-85">
-                        {p.answeredCount}/{activeBattle.questions.length} done
+                        {p.answeredCount}/{activeBattle.questions?.length || 0} done
                       </p>
                     </div>
                     <span className="num-tabular text-[13px] font-extrabold">{p.score}</span>
@@ -837,7 +912,7 @@ function QuizBattleContent() {
             </div>
 
             {/* Timer Bar */}
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAF1FD]">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAF1FD] dark:bg-subtle">
               <div
                 style={{
                   width: `${Math.max(
@@ -901,7 +976,7 @@ function QuizBattleContent() {
 
             {/* Options */}
             <div className="space-y-2.5">
-              {currentQuestion.options.slice(0, 4).map((opt, idx) => (
+              {(currentQuestion.options || []).slice(0, 4).map((opt, idx) => (
                 <OptionButton
                   key={idx}
                   index={idx}
@@ -938,13 +1013,13 @@ function QuizBattleContent() {
                   </span>
                 </div>
 
-                {qIndex + 1 < activeBattle.questions.length && (
+                {qIndex + 1 < (activeBattle.questions?.length || 0) && (
                   <button
                     type="button"
                     onClick={handleNextQuestion}
                     className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0A1D4D] px-5 text-[15px] font-extrabold text-white dark:bg-[#2563EB]"
                   >
-                    <span>Next Battle Question ({qIndex + 2}/{activeBattle.questions.length})</span>
+                    <span>Next Battle Question ({qIndex + 2}/{activeBattle.questions?.length || 0})</span>
                     <ArrowRight className="h-4.5 w-4.5" />
                   </button>
                 )}
@@ -1003,7 +1078,7 @@ function QuizBattleContent() {
                           {p.name} {p.id === playerId ? "(You)" : ""}
                         </p>
                         <p className="num-tabular text-[11px] font-medium text-ink-secondary">
-                          {p.correctCount}/{activeBattle.questions.length} correct •{" "}
+                          {p.correctCount}/{activeBattle.questions?.length || 0} correct •{" "}
                           {p.finished ? "Finished ✓" : `Playing Q${p.answeredCount + 1}...`}
                         </p>
                       </div>
@@ -1050,7 +1125,7 @@ export default function QuizBattlePage() {
     <Suspense
       fallback={
         <MobileShell showNav>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>

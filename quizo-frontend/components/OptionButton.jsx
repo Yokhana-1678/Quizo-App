@@ -21,7 +21,7 @@ export function OptionButton({
 
   const stateConfig = {
     idle: {
-      card: "border-[#D9E2F0] bg-white hover:border-[#93B0E6] dark:border-border-subtle dark:bg-surface dark:hover:border-[#60A5FA]",
+      card: "border border-[#D9E2F0] bg-white hover:border-[#93B0E6] dark:border-border-subtle dark:bg-surface dark:hover:border-[#60A5FA]",
       badge: "bg-[#F1F5FC] text-[#1E3A8A] dark:bg-[#1E2B4A] dark:text-[#93C5FD]",
       statusText: "",
       statusBadge: "",
@@ -49,7 +49,7 @@ export function OptionButton({
       Icon: XCircle,
     },
     disabled: {
-      card: "border-[#E3E8F2] bg-white/80 opacity-65 dark:border-border-subtle dark:bg-surface/70",
+      card: "border border-[#E3E8F2] bg-white/80 opacity-65 dark:border-border-subtle dark:bg-surface/70",
       badge: "bg-[#F1F5F9] text-[#64748B] dark:bg-subtle dark:text-ink-muted",
       statusText: "",
       statusBadge: "",
@@ -71,7 +71,7 @@ export function OptionButton({
       type="button"
       disabled={disabled}
       onClick={handlePress}
-      className={`flex min-h-14.5 w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border px-3.5 py-3 text-left shadow-[0_2px_8px_rgba(30,58,138,0.04)] transition duration-150 active:scale-[0.985] ${
+      className={`flex min-h-14.5 w-full items-center justify-between gap-3 overflow-hidden rounded-2xl px-3.5 py-3 text-left shadow-[0_2px_8px_rgba(30,58,138,0.04)] transition duration-150 active:scale-[0.985] ${
         disabled ? "cursor-default" : "cursor-pointer"
       } ${cfg.card}`}
     >

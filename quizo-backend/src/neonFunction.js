@@ -27,6 +27,7 @@ export default {
     mockReq.method = request.method;
     mockReq.url = `${url.pathname}${url.search}`;
     mockReq.headers = headersObj;
+    mockReq._rawBody = bodyBuffer;
     mockReq.destroy = () => {};
 
     return new Promise((resolve, reject) => {
@@ -51,14 +52,6 @@ export default {
           resolve(new Response(body, { status: statusCode, headers: responseHeaders }));
         },
       };
-
-      // Emit request body asynchronously right after handleRequest attaches listeners
-      Promise.resolve().then(() => {
-        if (bodyBuffer.length > 0) {
-          mockReq.emit("data", bodyBuffer);
-        }
-        mockReq.emit("end");
-      });
 
       Promise.resolve(handleRequest(mockReq, mockRes)).catch((err) => {
         console.error("[Neon Function Error]", err);

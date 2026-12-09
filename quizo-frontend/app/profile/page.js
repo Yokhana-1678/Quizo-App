@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Bell,
   ChevronRight,
@@ -28,16 +28,24 @@ import { useToast } from "@/components/ToastProvider";
 import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 import { authApi, notificationsApi, userApi } from "@/lib/api";
 import { triggerHaptic } from "@/lib/device";
+import {
+  formatTime12h,
+  requestPhoneNotificationPermission,
+  syncNativeDailyReminderSchedule,
+  writeReminderSettings,
+} from "@/lib/dailyReminder";
 
 /**
  * C-07: Profile & Settings Screen
  * Inspired by Reference Image 4 (3rd screen): Identity card, 3 pastel stat tiles,
  * Edit Profile, Change Password, Light/Dark theme, Sound & Vibration toggles, and Logout.
  */
-export default function ProfilePage() {
+function ProfileContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const { profile: firebaseProfile } = useFirebaseAuth();
+  const settingsRef = useRef(null);
   const {
     theme,
     setTheme,
@@ -75,18 +83,29 @@ export default function ProfilePage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([userApi.getProfile(), notificationsApi.list()]).then(([profile, alerts]) => {
+    Promise.all([
+      userApi.getProfile().catch(() => null),
+      notificationsApi.list().catch(() => []),
+    ]).then(([profile, alerts]) => {
       if (!active) return;
-      setUser(profile);
-      setEditName(profile.name);
-      setEditRoll(profile.rollNo || "");
-      setEditDept(profile.department || "");
-      setUnreadCount(alerts.filter((a) => a.unread).length);
+      if (profile) {
+        setUser(profile);
+        setEditName(profile.name || "");
+        setEditRoll(profile.rollNo || "");
+        setEditDept(profile.department || "");
+      }
+      setUnreadCount((Array.isArray(alerts) ? alerts : []).filter((a) => a.unread).length);
     });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("section") === "settings" && settingsRef.current) {
+      settingsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [searchParams]);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -122,7 +141,7 @@ export default function ProfilePage() {
       return;
     }
     try {
-      await authApi.resetPassword(nextPwd);
+      await authApi.resetPassword(nextPwd, "", "", currentPwd);
       setPasswordOpen(false);
       setCurrentPwd("");
       setNextPwd("");
@@ -136,9 +155,12 @@ export default function ProfilePage() {
 
   const handleLogout = async () => {
     triggerHaptic("medium");
-    await authApi.logout();
-    toast({ title: "Signed out", variant: "info" });
-    router.replace("/auth?tab=login");
+    try {
+      await authApi.logout();
+    } finally {
+      toast({ title: "Signed out", variant: "info" });
+      router.replace("/auth?tab=login");
+    }
   };
 
   return (
@@ -208,6 +230,7 @@ export default function ProfilePage() {
         </Card>
 
         {/* Preferences Card */}
+        <div ref={settingsRef}>
         <Card padding="md" className="divide-y divide-border-subtle">
           <ToggleSwitch
             icon={theme === "dark" ? Moon : Sun}
@@ -232,12 +255,32 @@ export default function ProfilePage() {
           />
           <ToggleSwitch
             icon={Bell}
-            label="Session Alerts"
-            description="Notify when rooms go live"
+            label="Session & Daily Alerts"
+            description="Notify daily and when rooms go live"
             checked={pushEnabled}
-            onChange={setPushEnabled}
+            onChange={async (val) => {
+              setPushEnabled(val);
+              if (val) {
+                const perm = await requestPhoneNotificationPermission();
+                const nextRem = writeReminderSettings({ enabled: true });
+                await syncNativeDailyReminderSchedule(nextRem);
+                toast({
+                  title: perm === "granted" ? "Phone Notifications ON" : "Alerts Enabled",
+                  description:
+                    perm === "granted"
+                      ? `Daily reminder scheduled on your phone for ${formatTime12h(nextRem.time)}.`
+                      : "Allow notifications in phone Settings for Quizo to get daily alerts.",
+                  variant: perm === "granted" ? "success" : "info",
+                });
+              } else {
+                const nextRem = writeReminderSettings({ enabled: false });
+                await syncNativeDailyReminderSchedule(nextRem);
+                toast({ title: "Daily & Session Alerts Paused", variant: "info" });
+              }
+            }}
           />
         </Card>
+        </div>
 
         {/* Account Actions */}
         <Card padding="sm" className="divide-y divide-border-subtle">
@@ -355,5 +398,13 @@ export default function ProfilePage() {
         </form>
       </Modal>
     </MobileShell>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<MobileShell showNav />}>
+      <ProfileContent />
+    </Suspense>
   );
 }

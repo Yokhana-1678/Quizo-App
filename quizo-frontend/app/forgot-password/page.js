@@ -211,7 +211,21 @@ export default function ForgotPasswordPage() {
 
   return (
     <MobileShell className="bg-[#FAF8F2]">
-      <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[#FAF8F2] text-[#0B1B3F] safe-top safe-bottom">
+      <div
+        style={{
+          "--token-ink": "#0B1B3F",
+          "--token-ink-secondary": "#5C687C",
+          "--token-ink-muted": "#7A869A",
+          "--token-surface": "#FFFFFF",
+          "--token-border-subtle": "#D2DEEE",
+          "--token-input-bg": "#FFFFFF",
+          "--token-input-border": "#D2DEEE",
+          "--token-input-focus-bg": "#FFFFFF",
+          "--token-input-focus-border": "#0B2154",
+          "--token-input-focus-ring": "rgba(11, 33, 84, 0.12)",
+        }}
+        className="relative flex min-h-dvh flex-col overflow-hidden bg-[#FAF8F2] text-[#0B1B3F] safe-top safe-bottom"
+      >
         <ForgotPasswordBackdrop />
 
         {/* Top Bar: Circular White Back Button + Quizo Brand Icon & Wordmark */}
@@ -243,7 +257,7 @@ export default function ForgotPasswordPage() {
         </header>
 
         {/* Main Centered Content */}
-        <main className="relative z-10 mx-auto flex w-full max-w-[390px] flex-1 flex-col px-6 pb-10 pt-5">
+        <div className="relative z-10 mx-auto flex w-full max-w-97.5 flex-1 flex-col px-6 pb-10 pt-5">
           {step === 1 && (
             <div className="animate-fade-up flex flex-1 flex-col items-center text-center">
               {/* Padlock + Orange Reset Arrow Illustration */}
@@ -252,10 +266,10 @@ export default function ForgotPasswordPage() {
               </div>
 
               {/* Heading & Description */}
-              <h1 className="mt-5 text-[28px] font-extrabold leading-[1.18] tracking-[-0.025em] text-[#0B1B3F]">
+              <h1 className="mt-5 text-[28px] font-extrabold leading-[1.18] tracking-tight text-[#0B1B3F]">
                 Forgot Password?
               </h1>
-              <p className="mt-2.5 max-w-[300px] text-[14.5px] font-medium leading-[1.55] text-[#5C687C]">
+              <p className="mt-2.5 max-w-75 text-[14.5px] font-medium leading-[1.55] text-[#5C687C]">
                 No worries! Enter your email address and we&apos;ll email you a 4-digit reset code.
               </p>
 
@@ -273,14 +287,14 @@ export default function ForgotPasswordPage() {
                 </label>
 
                 <div
-                  className={`flex h-[54px] w-full items-center gap-3 rounded-[15px] border bg-white px-4 shadow-[0_2px_8px_rgba(11,27,63,0.03)] transition-all ${
+                  className={`flex h-13.5 w-full items-center gap-3 rounded-[15px] border bg-white px-4 shadow-[0_2px_8px_rgba(11,27,63,0.03)] transition-all ${
                     error
                       ? "border-[#E5484D] ring-3 ring-[#E5484D]/12"
                       : "border-[#D2DEEE] focus-within:border-[#0B2154] focus-within:ring-3 focus-within:ring-[#0B2154]/10"
                   }`}
                 >
                   <Mail
-                    className="h-[19px] w-[19px] shrink-0 text-[#4F5D73] stroke-[1.85]"
+                    className="h-4.75 w-4.75 shrink-0 text-[#4F5D73] stroke-[1.85]"
                     aria-hidden="true"
                   />
                   <input
@@ -314,7 +328,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-5 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[16px] font-bold tracking-[-0.01em] text-white shadow-[0_10px_24px_rgba(10,33,84,0.28)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
+                  className="mt-5 flex h-13.5 w-full items-center justify-center gap-2.5 rounded-full bg-linear-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[16px] font-bold tracking-[-0.01em] text-white shadow-[0_10px_24px_rgba(10,33,84,0.28)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading ? (
                     <>
@@ -324,7 +338,7 @@ export default function ForgotPasswordPage() {
                   ) : (
                     <>
                       <span>Send Reset Code</span>
-                      <ArrowRight className="h-[19px] w-[19px] stroke-[2.2]" aria-hidden="true" />
+                      <ArrowRight className="h-4.75 w-4.75 stroke-[2.2]" aria-hidden="true" />
                     </>
                   )}
                 </button>
@@ -345,7 +359,7 @@ export default function ForgotPasswordPage() {
                   triggerHaptic("light");
                   router.push("/auth?tab=login");
                 }}
-                className="flex h-[54px] w-full items-center justify-center rounded-full border border-[#C8D7EA] bg-white px-6 text-[16px] font-bold tracking-[-0.01em] text-[#0B1B3F] shadow-[0_2px_8px_rgba(11,27,63,0.04)] transition hover:border-[#A9C2E3] hover:bg-[#F8FAFE] active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex h-13.5 w-full items-center justify-center rounded-full border border-[#C8D7EA] bg-white px-6 text-[16px] font-bold tracking-[-0.01em] text-[#0B1B3F] shadow-[0_2px_8px_rgba(11,27,63,0.04)] transition hover:border-[#A9C2E3] hover:bg-[#F8FAFE] active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Back to Login
               </button>
@@ -386,10 +400,10 @@ export default function ForgotPasswordPage() {
                     type="button"
                     disabled={resendTimer > 0 || resending}
                     onClick={handleResendCode}
-                    className={`num-tabular cursor-pointer font-bold transition ${
+                    className={`num-tabular font-bold transition ${
                       resendTimer > 0 || resending
                         ? "cursor-not-allowed text-[#9AA5B8]"
-                        : "text-[#1E54B7] hover:underline"
+                        : "cursor-pointer text-[#1E54B7] hover:underline"
                     }`}
                   >
                     {resending
@@ -403,7 +417,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
                   <span>{loading ? "Verifying..." : "Verify & Continue"}</span>
@@ -454,7 +468,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-1 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
+                  className="mt-1 flex h-13 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#091F4E] via-[#0B245A] to-[#0E2D6E] px-6 text-[15.5px] font-bold text-white shadow-[0_8px_20px_rgba(10,33,84,0.25)] transition hover:brightness-110 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
                   <span>{loading ? "Saving..." : "Save New Password"}</span>
@@ -462,7 +476,7 @@ export default function ForgotPasswordPage() {
               </form>
             </div>
           )}
-        </main>
+        </div>
       </div>
     </MobileShell>
   );
@@ -580,7 +594,7 @@ function CompactQuizoWordmark() {
 /** Custom Padlock + Orange Circular Reset Arrow Illustration matching the reference */
 function PadlockResetIllustration() {
   return (
-    <svg viewBox="0 0 212 156" className="h-[148px] w-auto" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 212 156" className="h-37 w-auto" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="fp-body-grad" x1="15%" y1="0%" x2="85%" y2="100%">
           <stop offset="0%" stopColor="#5892F2" />

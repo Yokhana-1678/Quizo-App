@@ -17,8 +17,9 @@ const PALETTE = [
 
 export function Avatar({ name = "User", src = "", size = "md", online = false, className = "" }) {
   const [failedSrc, setFailedSrc] = useState("");
+  const safeName = String(name || "User");
 
-  const initials = name
+  const initials = safeName
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
@@ -26,7 +27,7 @@ export function Avatar({ name = "User", src = "", size = "md", online = false, c
     .join("");
 
   const colorIdx =
-    name.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % PALETTE.length;
+    safeName.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % PALETTE.length;
 
   const sizes = {
     xs: "h-7 w-7 text-[11px]",

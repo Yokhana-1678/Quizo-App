@@ -74,7 +74,8 @@ export function verifyToken(token) {
 
   try {
     const decoded = JSON.parse(base64UrlDecode(body));
-    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
+    const exp = Number(decoded?.exp);
+    if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
     return decoded;
@@ -104,6 +105,15 @@ export function verifyOtpSecret(scope, value, storedDigest) {
   const b = Buffer.from(storedDigest, "utf8");
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+/** Constant-time string comparison for secrets */
+export function safeCompareStrings(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 /** Generate a cryptographically random one-time password reset token */

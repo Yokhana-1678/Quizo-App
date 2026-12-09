@@ -252,6 +252,11 @@
   color: #f8fafc;
 }
 
+.dark .create-option-input.is-correct:focus {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.2);
+}
+
 .dark .create-question-card {
   background-color: #161c2e;
   border-color: #27314a;
@@ -304,7 +309,8 @@
   .create-option-input,
   .create-orange-btn,
   .create-primary-btn,
-  .create-secondary-btn {
+  .create-secondary-btn,
+  .create-icon-btn {
     transition: none;
   }
 }

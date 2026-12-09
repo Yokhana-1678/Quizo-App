@@ -49,6 +49,9 @@ export default function SavedQuestionsPage() {
       .then((data) => {
         if (active) setItems(Array.isArray(data) ? data : []);
       })
+      .catch(() => {
+        if (active) setItems([]);
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -63,7 +66,7 @@ export default function SavedQuestionsPage() {
       const matchesSource = sourceFilter === "all" || item.sourceType === sourceFilter;
       const matchesQuery =
         !q ||
-        item.prompt.toLowerCase().includes(q) ||
+        String(item.prompt || "").toLowerCase().includes(q) ||
         String(item.sessionTitle || "").toLowerCase().includes(q);
       return matchesSource && matchesQuery;
     });
@@ -92,7 +95,7 @@ export default function SavedQuestionsPage() {
         subtitle={`${items.length} bookmarked for review`}
         onBack={() => router.push("/home")}
         rightSlot={
-          items.length > 0 ? (
+          filtered.length > 0 ? (
             <button
               type="button"
               onClick={() => {
@@ -124,7 +127,7 @@ export default function SavedQuestionsPage() {
 
       <div className="space-y-4 px-4 pb-8 pt-2">
         {/* Search Bar */}
-        <div className="quizo-input-wrap flex min-h-11.5 items-center gap-2.5 rounded-2xl border bg-surface px-3.5">
+        <div className="quizo-input-wrap flex min-h-11.5 items-center gap-2.5 rounded-2xl border px-3.5">
           <Search className="h-4 w-4 shrink-0 text-ink-muted" />
           <input
             type="search"

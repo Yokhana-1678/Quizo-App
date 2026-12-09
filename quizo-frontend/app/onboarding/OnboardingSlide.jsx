@@ -35,7 +35,7 @@ export function OnboardingSlide({ slide, index, isActive }) {
         className="mt-6 flex flex-col items-center gap-2.5"
       >
         <h1
-          className={`text-[29px] font-extrabold leading-[1.15] tracking-tight text-[#0B2252] ${
+          className={`text-[29px] font-extrabold leading-[1.15] tracking-tight text-ink ${
             isActive ? "ob-stagger-title" : ""
           }`}
         >
@@ -45,7 +45,7 @@ export function OnboardingSlide({ slide, index, isActive }) {
         </h1>
 
         <p
-          className={`max-w-75 text-[15.5px] font-medium leading-[1.48] text-[#5B687C] ${
+          className={`max-w-75 text-[15.5px] font-medium leading-[1.48] text-ink-secondary ${
             isActive ? "ob-stagger-desc" : ""
           }`}
         >

@@ -59,18 +59,18 @@ function OnboardingWaves() {
       className="pointer-events-none absolute inset-0 h-full w-full"
     >
       {/* Top-left soft sweeping wave */}
-      <path d="M 0 0 H 212 C 176 92 102 152 0 202 Z" fill="#EDF4FE" />
-      <path d="M 0 0 H 116 C 90 48 48 80 0 104 Z" fill="#E3EEFD" opacity="0.8" />
+      <path d="M 0 0 H 212 C 176 92 102 152 0 202 Z" fill="var(--token-blob-a)" />
+      <path d="M 0 0 H 116 C 90 48 48 80 0 104 Z" fill="var(--token-blob-b)" opacity="0.8" />
 
       {/* Upper-right soft circular curve */}
-      <circle cx="386" cy="134" r="56" fill="#EDF4FE" />
+      <circle cx="386" cy="134" r="56" fill="var(--token-blob-a)" />
 
       {/* Lower-left soft corner curve */}
-      <path d="M 0 704 C 46 720 68 776 66 844 H 0 Z" fill="#EDF4FE" />
+      <path d="M 0 704 C 46 720 68 776 66 844 H 0 Z" fill="var(--token-blob-a)" />
 
       {/* Lower-right soft corner curve */}
-      <path d="M 390 668 C 344 688 326 756 322 844 H 390 Z" fill="#EDF4FE" />
-      <path d="M 390 738 C 364 756 352 796 350 844 H 390 Z" fill="#E3EEFD" opacity="0.85" />
+      <path d="M 390 668 C 344 688 326 756 322 844 H 390 Z" fill="var(--token-blob-a)" />
+      <path d="M 390 738 C 364 756 352 796 350 844 H 390 Z" fill="var(--token-blob-b)" opacity="0.85" />
     </svg>
   );
 }
@@ -141,7 +141,7 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="flex h-dvh w-full justify-center overflow-hidden bg-[#EEF3FA]">
+    <div className="flex h-dvh w-full justify-center overflow-hidden bg-frame-backdrop">
       <div className="relative flex h-dvh w-full max-w-107.5 flex-col justify-between overflow-hidden bg-surface text-ink sm:border-x sm:border-border-subtle sm:shadow-float">
         <OnboardingWaves />
 
@@ -181,7 +181,7 @@ export default function OnboardingPage() {
         </div>
 
         {/* Bottom Controls: Progress Dots + Deep Navy Pill CTA */}
-        <footer className="relative z-10 flex flex-col items-center gap-4 px-7 pb-8 safe-bottom">
+        <footer className="relative z-10 flex flex-col items-center gap-4 px-7 pb-[max(2rem,env(safe-area-inset-bottom))]">
           <ProgressDots
             total={ONBOARDING_SLIDES.length}
             activeIndex={activeIndex}

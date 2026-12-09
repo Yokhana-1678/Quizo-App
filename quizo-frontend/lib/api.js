@@ -5,6 +5,7 @@
  */
 
 import { signOutFirebase } from "./firebaseAuth";
+import { clearAllQuizAttempts } from "./quizAttempt";
 
 const DIRECT_API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "https://br-purple-snow-bigxx7g7-quizoapi.compute.c-5.ap-southeast-1.aws.neon.tech/api"
@@ -93,6 +94,40 @@ function writeStorage(key, value) {
   }
 }
 
+const AUTH_CHANGED_EVENT = "quizo-auth-changed";
+const inFlightFirebaseSyncs = new Map();
+
+function notifyAuthChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+}
+
+function clearUserSessionCaches() {
+  writeStorage(KEYS.HOSTED_SESSIONS, null);
+  writeStorage(KEYS.JOINED_PARTICIPANTS, null);
+  writeStorage(KEYS.LAST_RESULT, null);
+  writeStorage(KEYS.HISTORY, null);
+  writeStorage(KEYS.NOTIFICATIONS, null);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem("quizo_daily_reminder_v1");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  clearAllQuizAttempts();
+}
+
+function clearCachesIfAccountChanged(nextUser) {
+  const prevUser = readStorage(KEYS.USER, null);
+  const prevKey = prevUser?.id || prevUser?.email || "";
+  const nextKey = nextUser?.id || nextUser?.email || "";
+  if (prevKey && nextKey && prevKey !== nextKey) {
+    clearUserSessionCaches();
+  }
+}
+
 class BackendApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -119,12 +154,15 @@ async function requestBackend(path, { method = "GET", body } = {}) {
     const maxAttempts = bIdx === 0 ? 2 : 1;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       try {
         const res = await fetch(`${base}${path}`, {
           method,
           headers,
           cache: "no-store",
           body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: controller.signal,
         });
 
         const data = await res.json().catch(() => ({}));
@@ -146,6 +184,8 @@ async function requestBackend(path, { method = "GET", body } = {}) {
         if (attempt + 1 < maxAttempts) {
           await new Promise((r) => setTimeout(r, 600));
         }
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
   }
@@ -179,8 +219,12 @@ export const authApi = {
     return withBackendFallback(
       async () => {
         const data = await requestBackend("/auth/session");
-        if (data.user) {
+        if (data.isAuthenticated && data.user) {
           writeStorage(KEYS.USER, data.user);
+        } else if (!data.isAuthenticated) {
+          writeStorage(KEYS.TOKEN, null);
+          writeStorage(KEYS.AUTH, false);
+          notifyAuthChanged();
         }
         return {
           isAuthenticated: Boolean(data.isAuthenticated),
@@ -212,10 +256,12 @@ export const authApi = {
           method: "POST",
           body: { email: email.trim(), password },
         });
+        clearCachesIfAccountChanged(data.user);
         if (data.token) writeStorage(KEYS.TOKEN, data.token);
         if (data.user) writeStorage(KEYS.USER, data.user);
         writeStorage(KEYS.AUTH, true);
         writeStorage(KEYS.ONBOARDED, true);
+        notifyAuthChanged();
         return { user: data.user };
       },
       () => {
@@ -240,10 +286,12 @@ export const authApi = {
           method: "POST",
           body: { name: name.trim(), email: email.trim(), password },
         });
+        clearCachesIfAccountChanged(data.user);
         if (data.token) writeStorage(KEYS.TOKEN, data.token);
         if (data.user) writeStorage(KEYS.USER, data.user);
         writeStorage(KEYS.AUTH, true);
         writeStorage(KEYS.ONBOARDED, true);
+        notifyAuthChanged();
         return { user: data.user };
       },
       () => {
@@ -257,70 +305,92 @@ export const authApi = {
       throw new Error("Missing authenticated Firebase user.");
     }
 
-    const email = (firestoreProfile?.email || firebaseUser.email || "").trim().toLowerCase();
-    const name = (
-      firestoreProfile?.name ||
-      firebaseUser.displayName ||
-      (email ? email.split("@")[0] : "Quizo Learner")
-    ).trim();
-    const photoURL = firestoreProfile?.photoURL || firebaseUser.photoURL || "";
+    const existingSync = inFlightFirebaseSyncs.get(firebaseUser.uid);
+    if (existingSync) {
+      return existingSync;
+    }
 
-    const localProfile = {
-      ...EMPTY_USER,
-      id: `fb_${firebaseUser.uid}`,
-      uid: firebaseUser.uid,
-      name,
-      email,
-      rollNo: firestoreProfile?.rollNo || "",
-      department: firestoreProfile?.department || "Learner",
-      avatarUrl: photoURL,
-      photoURL,
-    };
+    const syncPromise = (async () => {
+      const email = (firestoreProfile?.email || firebaseUser.email || "").trim().toLowerCase();
+      const name = (
+        firestoreProfile?.name ||
+        firebaseUser.displayName ||
+        (email ? email.split("@")[0] : "Quizo Learner")
+      ).trim();
+      const photoURL = firestoreProfile?.photoURL || firebaseUser.photoURL || "";
 
-    const idToken = await firebaseUser.getIdToken();
-
-    try {
-      const data = await requestBackend("/auth/firebase", {
-        method: "POST",
-        body: {
-          idToken,
-          uid: firebaseUser.uid,
-          name,
-          email,
-          photoURL,
-        },
-      });
-      const mergedUser = {
-        ...localProfile,
-        ...(data.user || {}),
+      const localProfile = {
+        ...EMPTY_USER,
+        id: `fb_${firebaseUser.uid}`,
         uid: firebaseUser.uid,
-        avatarUrl: data.user?.avatarUrl || photoURL,
-        photoURL: data.user?.photoURL || data.user?.avatarUrl || photoURL,
+        name,
+        email,
+        rollNo: firestoreProfile?.rollNo || "",
+        department: firestoreProfile?.department || "Learner",
+        avatarUrl: photoURL,
+        photoURL,
       };
-      if (data.token) writeStorage(KEYS.TOKEN, data.token);
-      writeStorage(KEYS.USER, mergedUser);
-      writeStorage(KEYS.AUTH, true);
-      writeStorage(KEYS.ONBOARDED, true);
-      return { user: mergedUser, backendSynced: true };
-    } catch (err) {
-      if (err instanceof BackendApiError && err.status !== 404) {
-        throw new Error(err.message);
-      }
-      // If backend is offline or /api/auth/firebase is not deployed yet,
-      // preserve the verified Firebase user profile without using any mock account.
-      const existingCached = readStorage(KEYS.USER, null);
-      const mergedFallback =
-        existingCached && (existingCached.uid === firebaseUser.uid || existingCached.email === email)
+
+      const idToken = await firebaseUser.getIdToken();
+
+      try {
+        const data = await requestBackend("/auth/firebase", {
+          method: "POST",
+          body: {
+            idToken,
+            uid: firebaseUser.uid,
+            name,
+            email,
+            photoURL,
+          },
+        });
+        const mergedUser = {
+          ...localProfile,
+          ...(data.user || {}),
+          uid: firebaseUser.uid,
+          avatarUrl: data.user?.avatarUrl || photoURL,
+          photoURL: data.user?.photoURL || data.user?.avatarUrl || photoURL,
+        };
+        clearCachesIfAccountChanged(mergedUser);
+        if (data.token) writeStorage(KEYS.TOKEN, data.token);
+        writeStorage(KEYS.USER, mergedUser);
+        writeStorage(KEYS.AUTH, true);
+        writeStorage(KEYS.ONBOARDED, true);
+        notifyAuthChanged();
+        return { user: mergedUser, backendSynced: true };
+      } catch (err) {
+        if (err instanceof BackendApiError && err.status !== 404) {
+          throw new Error(err.message);
+        }
+        const existingCached = readStorage(KEYS.USER, null);
+        const sameAccount =
+          existingCached &&
+          (existingCached.uid === firebaseUser.uid ||
+            (email && existingCached.email && existingCached.email.toLowerCase() === email));
+        if (!sameAccount) {
+          writeStorage(KEYS.TOKEN, null);
+          clearCachesIfAccountChanged(localProfile);
+        }
+        const mergedFallback = sameAccount
           ? {
               ...existingCached,
               ...localProfile,
               stats: existingCached.stats || localProfile.stats,
             }
           : localProfile;
-      writeStorage(KEYS.USER, mergedFallback);
-      writeStorage(KEYS.AUTH, true);
-      writeStorage(KEYS.ONBOARDED, true);
-      return { user: mergedFallback, backendSynced: false };
+        writeStorage(KEYS.USER, mergedFallback);
+        writeStorage(KEYS.AUTH, true);
+        writeStorage(KEYS.ONBOARDED, true);
+        notifyAuthChanged();
+        return { user: mergedFallback, backendSynced: false };
+      }
+    })();
+
+    inFlightFirebaseSyncs.set(firebaseUser.uid, syncPromise);
+    try {
+      return await syncPromise;
+    } finally {
+      inFlightFirebaseSyncs.delete(firebaseUser.uid);
     }
   },
 
@@ -407,7 +477,7 @@ export const authApi = {
     );
   },
 
-  async resetPassword(newPassword, email = "", resetToken = "") {
+  async resetPassword(newPassword, email = "", resetToken = "", currentPassword = "") {
     if (!newPassword || newPassword.length < 6) {
       throw new Error("New password must be at least 6 characters.");
     }
@@ -420,6 +490,7 @@ export const authApi = {
             email: String(email || "").trim().toLowerCase(),
             newPassword,
             ...(resetToken ? { resetToken } : {}),
+            ...(currentPassword ? { currentPassword } : {}),
           },
         }),
       () => {
@@ -429,22 +500,17 @@ export const authApi = {
   },
 
   async logout() {
-    await signOutFirebase();
-    return withBackendFallback(
-      async () => {
-        await requestBackend("/auth/logout", { method: "POST" });
-        writeStorage(KEYS.TOKEN, null);
-        writeStorage(KEYS.USER, null);
-        writeStorage(KEYS.AUTH, false);
-        return { ok: true };
-      },
-      () => {
-        writeStorage(KEYS.TOKEN, null);
-        writeStorage(KEYS.USER, null);
-        writeStorage(KEYS.AUTH, false);
-        return { ok: true };
-      }
-    );
+    try {
+      await signOutFirebase().catch(() => {});
+      await requestBackend("/auth/logout", { method: "POST" }).catch(() => {});
+    } finally {
+      writeStorage(KEYS.TOKEN, null);
+      writeStorage(KEYS.USER, null);
+      writeStorage(KEYS.AUTH, false);
+      clearUserSessionCaches();
+      notifyAuthChanged();
+    }
+    return { ok: true };
   },
 };
 
@@ -471,14 +537,22 @@ export const userApi = {
   },
 
   async updateProfile(patch) {
+    const cached = readStorage(KEYS.USER, null);
     return withBackendFallback(
       async () => {
         const updated = await requestBackend("/users/me", {
           method: "PATCH",
           body: patch,
         });
-        writeStorage(KEYS.USER, updated);
-        return updated;
+        const merged = {
+          ...(cached || {}),
+          ...updated,
+          uid: updated?.uid || cached?.uid || "",
+          avatarUrl: updated?.avatarUrl ?? cached?.avatarUrl ?? "",
+          photoURL: updated?.avatarUrl || updated?.photoURL || cached?.photoURL || "",
+        };
+        writeStorage(KEYS.USER, merged);
+        return merged;
       },
       () => {
         throw new Error("Cannot reach backend server to save profile.");
@@ -500,10 +574,21 @@ export const sessionApi = {
   },
 
   async clearActiveSessions() {
+    const hosted = readStorage(KEYS.HOSTED_SESSIONS, {});
+    const hostSecrets = {};
+    for (const [sessionCode, record] of Object.entries(hosted || {})) {
+      if (record?.hostSecret) {
+        hostSecrets[sessionCode] = record.hostSecret;
+      }
+    }
     return withBackendFallback(
       async () => {
-        const res = await requestBackend("/sessions/clear", { method: "POST" });
-        writeStorage(KEYS.SESSIONS, []);
+        const res = await requestBackend("/sessions/clear", {
+          method: "POST",
+          body: { hostSecrets },
+        });
+        const remaining = await requestBackend("/sessions").catch(() => []);
+        writeStorage(KEYS.SESSIONS, remaining);
         return res;
       },
       () => {
@@ -515,9 +600,13 @@ export const sessionApi = {
 
   async deleteSession(code) {
     const cleaned = String(code || "").replace(/\D/g, "");
+    const hostRecord = this.getHostRecord(cleaned);
+    const qs = hostRecord?.hostSecret
+      ? `?hostSecret=${encodeURIComponent(hostRecord.hostSecret)}`
+      : "";
     return withBackendFallback(
       async () => {
-        const res = await requestBackend(`/sessions/${cleaned}`, { method: "DELETE" });
+        const res = await requestBackend(`/sessions/${cleaned}${qs}`, { method: "DELETE" });
         const sessions = readStorage(KEYS.SESSIONS, []);
         writeStorage(KEYS.SESSIONS, sessions.filter((s) => s.code !== cleaned));
         return res;
@@ -532,11 +621,15 @@ export const sessionApi = {
 
   async updateSession(code, payload) {
     const cleaned = String(code || "").replace(/\D/g, "");
+    const hostRecord = this.getHostRecord(cleaned);
     return withBackendFallback(
       async () => {
         const updated = await requestBackend(`/sessions/${cleaned}`, {
           method: "PATCH",
-          body: payload,
+          body: {
+            ...payload,
+            hostSecret: hostRecord?.hostSecret || "",
+          },
         });
         const hosted = readStorage(KEYS.HOSTED_SESSIONS, {});
         if (hosted[cleaned] && updated.code && updated.code !== cleaned) {
@@ -605,9 +698,17 @@ export const sessionApi = {
     if (!session) return false;
     const user = currentUser || readStorage(KEYS.USER, null);
     const hostRecord = this.getHostRecord(session.code);
-    if (hostRecord?.hostSecret) return true;
+    if (hostRecord?.hostSecret) {
+      if (!user?.id || !hostRecord.hostId || hostRecord.hostId === user.id) {
+        if (!session.hostId || !hostRecord.hostId || hostRecord.hostId === session.hostId) {
+          return true;
+        }
+      }
+    }
     if (hostRecord?.hostId && session.hostId && hostRecord.hostId === session.hostId) {
-      return true;
+      if (!user?.id || user.id === hostRecord.hostId) {
+        return true;
+      }
     }
     if (user?.id && session.hostId && user.id === session.hostId) {
       return true;
@@ -638,7 +739,7 @@ export const sessionApi = {
             rollNo: String(rollNo || cachedUser?.rollNo || "").trim(),
             email: cachedUser?.email || "",
             avatarUrl: cachedUser?.avatarUrl || cachedUser?.photoURL || "",
-            participantId: existingJoined?.id || cachedUser?.id || "",
+            participantId: cachedUser?.id || existingJoined?.id || "",
           },
         });
         if (joined?.participantId) {
@@ -774,13 +875,35 @@ export const sessionApi = {
     );
   },
 
-  async getLastResult(code) {
+  async getLastResult(code, explicitParticipantId = "") {
     const cleaned = String(code || "").replace(/\D/g, "");
     if (!cleaned) {
       throw new Error("No quiz session code provided.");
     }
+    const cachedUser = readStorage(KEYS.USER, null);
+    const joined = this.getJoinedParticipant(cleaned);
+    const targetPlayerId = explicitParticipantId || joined?.id || cachedUser?.id || "";
+    const qs = targetPlayerId ? `?participantId=${encodeURIComponent(targetPlayerId)}` : "";
+
     return withBackendFallback(
-      () => requestBackend(`/sessions/${cleaned}/results`),
+      async () => {
+        const res = await requestBackend(`/sessions/${cleaned}/results${qs}`);
+        const saved = readStorage(KEYS.LAST_RESULT, null);
+        // Preserve this player's own submitted answers when polling live multi-player leaderboards
+        if (
+          saved &&
+          saved.code === cleaned &&
+          (!saved.participantId || !targetPlayerId || saved.participantId === targetPlayerId) &&
+          Array.isArray(saved.answers) &&
+          saved.answers.length > 0
+        ) {
+          return {
+            ...res,
+            answers: saved.answers,
+          };
+        }
+        return res;
+      },
       () => {
         const saved = readStorage(KEYS.LAST_RESULT, null);
         if (saved && saved.code === cleaned) return saved;
@@ -791,11 +914,17 @@ export const sessionApi = {
 
   async votePoll({ code, questionId, optionId }) {
     const cleaned = String(code || "").replace(/\D/g, "");
+    const cachedUser = readStorage(KEYS.USER, null);
+    const joined = this.getJoinedParticipant(cleaned);
     return withBackendFallback(
       () =>
         requestBackend(`/sessions/${cleaned}/vote`, {
           method: "POST",
-          body: { questionId, optionId },
+          body: {
+            questionId,
+            optionId,
+            participantId: cachedUser?.id || joined?.id || "",
+          },
         }),
       () => {
         throw new Error("Cannot reach backend server to record vote.");
@@ -849,7 +978,11 @@ export const notificationsApi = {
         writeStorage(KEYS.NOTIFICATIONS, items);
         return items;
       },
-      () => []
+      () => {
+        const cached = readStorage(KEYS.NOTIFICATIONS, []).map((n) => ({ ...n, unread: false }));
+        writeStorage(KEYS.NOTIFICATIONS, cached);
+        return cached;
+      }
     );
   },
 
@@ -862,7 +995,13 @@ export const notificationsApi = {
         writeStorage(KEYS.NOTIFICATIONS, items);
         return items;
       },
-      () => []
+      () => {
+        const cached = readStorage(KEYS.NOTIFICATIONS, []).map((n) =>
+          n.id === id ? { ...n, unread: false } : n
+        );
+        writeStorage(KEYS.NOTIFICATIONS, cached);
+        return cached;
+      }
     );
   },
 };
@@ -932,10 +1071,11 @@ export const battleApi = {
     });
   },
 
-  async start(code) {
+  async start(code, playerId = "") {
     const cleaned = String(code || "").replace(/\D/g, "");
     return requestBackend(`/battles/${cleaned}/start`, {
       method: "POST",
+      body: playerId ? { playerId } : {},
     });
   },
 

@@ -33,14 +33,10 @@ const LETTERS = ["A", "B", "C", "D"];
  * 4. Why the correct answer is right
  * And proceeds directly to the next separate question page or final results.
  */
-function AnswerExplanationContent() {
+function AnswerExplanationContent({ code, qNum }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { toast } = useToast();
 
-  const code = searchParams.get("code") || "";
-  const parsedQ = parseInt(searchParams.get("q") || "1", 10);
-  const qNum = Number.isNaN(parsedQ) || parsedQ < 1 ? 1 : parsedQ;
   const qIndex = qNum - 1;
 
   const [session, setSession] = useState(null);
@@ -75,6 +71,7 @@ function AnswerExplanationContent() {
   const answerRecord = attempt?.answersByIndex?.[qIndex] || null;
 
   const selectedIndex = answerRecord?.selectedIndex ?? null;
+  const isUserCorrect = Boolean(answerRecord?.isCorrect);
   const correctIndex = currentQuestion?.correctIndex ?? 0;
   const selectedText =
     selectedIndex !== null && currentQuestion?.options?.[selectedIndex]
@@ -144,7 +141,7 @@ function AnswerExplanationContent() {
   };
 
   return (
-    <MobileShell className="bg-canvas">
+    <MobileShell>
       <TopBar
         title="Answer Review"
         subtitle={totalQuestions ? `Question ${qIndex + 1} of ${totalQuestions}` : ""}
@@ -236,39 +233,61 @@ function AnswerExplanationContent() {
               )}
             </div>
 
-            {/* 1. Your Wrong Answer Card */}
-            <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#FECACA] bg-[#FFF5F5] p-4.5 dark:border-[#F87171]/40 dark:bg-[#DC2626]/18">
-              <div className="flex items-center gap-2">
-                <XCircle className="h-5 w-5 shrink-0 text-[#E5484D] dark:text-[#F87171]" />
-                <h3 className="text-[14px] font-bold uppercase tracking-[0.02em] text-[#B91C1C] dark:text-[#FCA5A5]">
-                  Your Answer (Wrong)
-                </h3>
-              </div>
+            {/* 1. Your Answer Card */}
+            {isUserCorrect ? (
+              <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#86EFAC] bg-[#E8F7F0] p-4.5 dark:border-[#4ADE80]/40 dark:bg-[#15803D]/20">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22A06B] dark:text-[#4ADE80]" />
+                  <h3 className="text-[14px] font-bold uppercase tracking-[0.02em] text-[#15803D] dark:text-[#86EFAC]">
+                    Your Answer (Correct)
+                  </h3>
+                </div>
 
-              <div className="mt-2.5 flex items-center gap-3 rounded-2xl bg-surface/95 px-3.5 py-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E5484D] text-[13px] font-bold text-white">
-                  {selectedIndex !== null ? LETTERS[selectedIndex] : "!"}
-                </span>
-                <p className="min-w-0 flex-1 wrap-anywhere text-[14.5px] font-semibold text-ink">
-                  {selectedText || "No answer selected before time ended"}
-                </p>
+                <div className="mt-2.5 flex items-center gap-3 rounded-2xl bg-surface/95 px-3.5 py-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#22A06B] text-[13px] font-bold text-white">
+                    {selectedIndex !== null ? LETTERS[selectedIndex] : "✓"}
+                  </span>
+                  <p className="min-w-0 flex-1 wrap-anywhere text-[14.5px] font-semibold text-ink">
+                    {selectedText || correctText}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#FECACA] bg-[#FFF5F5] p-4.5 dark:border-[#F87171]/40 dark:bg-[#DC2626]/18">
+                  <div className="flex items-center gap-2">
+                    <XCircle className="h-5 w-5 shrink-0 text-[#E5484D] dark:text-[#F87171]" />
+                    <h3 className="text-[14px] font-bold uppercase tracking-[0.02em] text-[#B91C1C] dark:text-[#FCA5A5]">
+                      Your Answer (Wrong)
+                    </h3>
+                  </div>
 
-            {/* 2. Why Your Answer Is Wrong */}
-            <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#FED7AA] bg-[#FFF3E6] p-4.5 dark:border-[#FF7A00]/35 dark:bg-[#FF7A00]/16">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-[#F56E00] shadow-xs dark:text-[#FDBA74]">
-                  <AlertTriangle className="h-4.5 w-4.5" />
-                </span>
-                <h3 className="text-[15px] font-bold text-ink">
-                  Why Your Answer Is Wrong
-                </h3>
-              </div>
-              <p className="mt-2.5 min-w-0 wrap-anywhere text-[14px] font-medium leading-relaxed text-ink-secondary">
-                {whyWrongText}
-              </p>
-            </div>
+                  <div className="mt-2.5 flex items-center gap-3 rounded-2xl bg-surface/95 px-3.5 py-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E5484D] text-[13px] font-bold text-white">
+                      {selectedIndex !== null ? LETTERS[selectedIndex] : "!"}
+                    </span>
+                    <p className="min-w-0 flex-1 wrap-anywhere text-[14.5px] font-semibold text-ink">
+                      {selectedText || "No answer selected before time ended"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2. Why Your Answer Is Wrong */}
+                <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#FED7AA] bg-[#FFF3E6] p-4.5 dark:border-[#FF7A00]/35 dark:bg-[#FF7A00]/16">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-[#F56E00] shadow-xs dark:text-[#FDBA74]">
+                      <AlertTriangle className="h-4.5 w-4.5" />
+                    </span>
+                    <h3 className="text-[15px] font-bold text-ink">
+                      Why Your Answer Is Wrong
+                    </h3>
+                  </div>
+                  <p className="mt-2.5 min-w-0 wrap-anywhere text-[14px] font-medium leading-relaxed text-ink-secondary">
+                    {whyWrongText}
+                  </p>
+                </div>
+              </>
+            )}
 
             {/* 3. Correct Answer Card */}
             <div className="overflow-hidden rounded-3xl border-[1.5px] border-[#86EFAC] bg-[#E8F7F0] p-4.5 dark:border-[#4ADE80]/40 dark:bg-[#15803D]/20">
@@ -310,7 +329,7 @@ function AnswerExplanationContent() {
                 type="button"
                 disabled={submitting}
                 onClick={handleContinue}
-                className="flex min-h-13.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[16px] font-bold text-white shadow-[0_8px_20px_rgba(245,110,0,0.32)] transition hover:brightness-95 active:scale-[0.985] disabled:opacity-60"
+                className="flex min-h-13.5 w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#FF8A00] to-[#F56E00] px-6 text-[16px] font-bold text-white shadow-[0_8px_20px_rgba(245,110,0,0.32)] transition hover:brightness-95 active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting && <Loader2 className="h-5 w-5 animate-spin" />}
                 <span>
@@ -328,6 +347,15 @@ function AnswerExplanationContent() {
   );
 }
 
+function QuizReviewRouter() {
+  const searchParams = useSearchParams();
+  const code = searchParams.get("code") || "";
+  const parsedQ = parseInt(searchParams.get("q") || "1", 10);
+  const qNum = Number.isNaN(parsedQ) || parsedQ < 1 ? 1 : parsedQ;
+
+  return <AnswerExplanationContent key={`${code}-${qNum}`} code={code} qNum={qNum} />;
+}
+
 /**
  * Dedicated Check Correct Answer Route (/quiz/review?code=XXXXXX&q=1)
  */
@@ -335,15 +363,15 @@ export default function QuizAnswerReviewPage() {
   return (
     <Suspense
       fallback={
-        <MobileShell className="bg-canvas">
-          <div className="space-y-3 p-4 safe-top">
+        <MobileShell>
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
         </MobileShell>
       }
     >
-      <AnswerExplanationContent />
+      <QuizReviewRouter />
     </Suspense>
   );
 }

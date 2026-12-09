@@ -8,5 +8,11 @@
   "android": {
     "allowMixedContent": true,
     "backgroundColor": "#F7F5EF"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_quizo",
+      "iconColor": "#FF7A00"
+    }
   }
 }

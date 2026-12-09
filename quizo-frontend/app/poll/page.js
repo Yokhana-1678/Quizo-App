@@ -17,11 +17,9 @@ import { useToast } from "@/components/ToastProvider";
 import { sessionApi } from "@/lib/api";
 import { playSound, triggerHaptic } from "@/lib/device";
 
-function LivePollContent() {
+function LivePollContent({ code }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { toast } = useToast();
-  const code = searchParams.get("code") || "";
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(Boolean(code));
@@ -40,7 +38,7 @@ function LivePollContent() {
         if (data.type === "poll") {
           setSession(data);
         } else {
-          router.replace(`/quiz?code=${data.code}`);
+          router.replace(`/lobby?code=${data.code}`);
         }
       })
       .catch(() => {
@@ -53,6 +51,33 @@ function LivePollContent() {
       active = false;
     };
   }, [code, router]);
+
+  // Real-time audience vote polling (in-flight guarded)
+  const isPollLoaded = Boolean(session?.code);
+  useEffect(() => {
+    if (!code || !isPollLoaded) return;
+    let active = true;
+    let inFlight = false;
+    const interval = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
+      sessionApi
+        .getSessionByCode(code)
+        .then((latest) => {
+          if (active && latest?.type === "poll") {
+            setSession(latest);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    }, 3000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [code, isPollLoaded]);
 
   const currentQuestion = session?.questions?.[qIndex];
   const totalQuestions = session?.questions?.length || 0;
@@ -193,7 +218,7 @@ function LivePollContent() {
                   Choose an option to cast your vote:
                 </p>
                 <div className="space-y-2.5">
-                  {currentQuestion.options.map((opt, idx) => (
+                  {(currentQuestion.options || []).map((opt, idx) => (
                     <OptionButton
                       key={opt.id}
                       index={idx}
@@ -226,7 +251,7 @@ function LivePollContent() {
                 </div>
 
                 <div className="space-y-2.5">
-                  {currentQuestion.options.map((opt) => (
+                  {(currentQuestion.options || []).map((opt) => (
                     <PollBar
                       key={opt.id}
                       label={opt.label}
@@ -267,6 +292,12 @@ function LivePollContent() {
   );
 }
 
+function LivePollRouter() {
+  const searchParams = useSearchParams();
+  const code = (searchParams.get("code") || "").replace(/\D/g, "");
+  return <LivePollContent key={code} code={code} />;
+}
+
 /**
  * T4-05: Live Poll Screen (/poll?code=123456)
  */
@@ -275,14 +306,14 @@ export default function LivePollPage() {
     <Suspense
       fallback={
         <MobileShell>
-          <div className="space-y-3 p-4 safe-top">
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>
         </MobileShell>
       }
     >
-      <LivePollContent />
+      <LivePollRouter />
     </Suspense>
   );
 }

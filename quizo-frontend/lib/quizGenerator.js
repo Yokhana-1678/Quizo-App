@@ -825,7 +825,7 @@ export function generateQuestionsFromSource({
   }) => {
     const cleanPrompt = cleanLine(prompt);
     const cleanCorrect = clampText(correct, 96);
-    if (!cleanPrompt || !cleanCorrect) return false;
+    if (!cleanPrompt || !cleanCorrect || cleanCorrect.length < 2) return false;
     const pKey = cleanPrompt.toLowerCase();
     const cKey = cleanCorrect.toLowerCase();
     if (usedPrompts.has(pKey) || usedCorrects.has(cKey)) return false;

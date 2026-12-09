@@ -175,6 +175,13 @@ function QuizQuestionView({ code, qNum }) {
             setRevealed(true);
             setLastEarned(ans.earned || 0);
             setSecondsLeft(0);
+            if (stored.paused) {
+              const unpaused = saveQuizAttempt(data.code, {
+                ...stored,
+                paused: false,
+              });
+              setAttempt(unpaused);
+            }
           } else if (
             stored.paused &&
             stored.currentQuestionIndex === qIndex &&
@@ -658,7 +665,7 @@ function QuizQuestionView({ code, qNum }) {
 
             {/* 4 Tappable Answer Options */}
             <div className="space-y-2.5">
-              {currentQuestion.options.slice(0, 4).map((opt, idx) => (
+              {(currentQuestion.options || []).slice(0, 4).map((opt, idx) => (
                 <OptionButton
                   key={idx}
                   index={idx}
@@ -749,7 +756,7 @@ function QuizQuestionView({ code, qNum }) {
                     type="button"
                     disabled={submitting}
                     onClick={handleNextPage}
-                    className={`flex min-h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold transition active:scale-[0.985] disabled:opacity-60 ${
+                    className={`flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold transition active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                       isCorrectResult
                         ? "bg-linear-to-r from-[#07163B] to-[#122D6E] text-white shadow-[0_6px_18px_rgba(7,22,59,0.3)] dark:from-[#2563EB] dark:to-[#1D4ED8]"
                         : "border-[1.5px] border-[#0A1D4D] bg-surface text-ink hover:bg-subtle dark:border-border-strong"
@@ -835,8 +842,8 @@ export default function LiveQuizPage() {
   return (
     <Suspense
       fallback={
-        <MobileShell className="bg-canvas">
-          <div className="space-y-3 p-4 safe-top">
+        <MobileShell>
+          <div className="space-y-3 px-4 pb-4 safe-top">
             <SkeletonSessionCard />
             <SkeletonSessionCard />
           </div>

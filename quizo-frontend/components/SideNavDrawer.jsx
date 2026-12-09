@@ -23,6 +23,7 @@ import {
 import { authApi, notificationsApi, userApi } from "@/lib/api";
 import { triggerHaptic } from "@/lib/device";
 import { useToast } from "@/components/ToastProvider";
+import { useFirebaseAuth } from "@/components/FirebaseAuthProvider";
 
 /**
  * SideNavDrawer — Quizo Dashboard Side Navigation matching Image 2:
@@ -37,9 +38,10 @@ export function SideNavDrawer({ open, onClose, unreadCount: propUnread }) {
   const pathname = usePathname();
   const router = useRouter();
   const { toast } = useToast();
+  const { profile: firebaseProfile } = useFirebaseAuth();
 
-  const [user, setUser] = useState(null);
-  const [fetchedUnread, setFetchedUnread] = useState(0);
+  const [loadedUser, setUser] = useState(null);
+  const [fetchedUnread, setFetchedUnread] = useState(null);
 
   useEffect(() => {
     if (!open) return;
@@ -67,10 +69,19 @@ export function SideNavDrawer({ open, onClose, unreadCount: propUnread }) {
 
   if (!open) return null;
 
-  const displayUnread = typeof propUnread === "number" ? Math.max(propUnread, fetchedUnread) : fetchedUnread;
+  const user =
+    firebaseProfile?.uid && (!loadedUser || !loadedUser.email)
+      ? { ...(loadedUser || {}), ...firebaseProfile }
+      : loadedUser;
+  const displayUnread =
+    typeof fetchedUnread === "number"
+      ? fetchedUnread
+      : typeof propUnread === "number"
+        ? propUnread
+        : 0;
   const displayName = user?.name || "Guest User";
   const displayRole = user?.department || "Student";
-  const initial = (displayName.trim()[0] || "Q").toUpperCase();
+  const initial = (String(displayName).trim()[0] || "Q").toUpperCase();
 
   const isRouteActive = (href) => {
     const cleanHref = href.split("?")[0];
@@ -79,10 +90,13 @@ export function SideNavDrawer({ open, onClose, unreadCount: propUnread }) {
 
   const handleLogout = async () => {
     triggerHaptic("medium");
-    await authApi.logout();
-    onClose();
-    toast({ title: "Signed out", variant: "info" });
-    router.replace("/auth?tab=login");
+    try {
+      await authApi.logout();
+    } finally {
+      onClose();
+      toast({ title: "Signed out", variant: "info" });
+      router.replace("/auth?tab=login");
+    }
   };
 
   const mainMenu = [
@@ -121,7 +135,7 @@ export function SideNavDrawer({ open, onClose, unreadCount: propUnread }) {
 
       {/* Drawer constrained cleanly within mobile frame width */}
       <div className="relative z-10 flex w-full max-w-107.5 pointer-events-none">
-        <aside className="pointer-events-auto flex h-dvh w-[82%] max-w-76 flex-col bg-surface px-4 pb-5 pt-4 shadow-[12px_0_36px_rgba(10,29,77,0.18)] safe-top safe-bottom dark:border-r dark:border-border-subtle dark:shadow-[12px_0_36px_rgba(0,0,0,0.65)]">
+        <aside className="pointer-events-auto flex h-dvh w-[82%] max-w-76 flex-col bg-surface px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[12px_0_36px_rgba(10,29,77,0.18)] dark:border-r dark:border-border-subtle dark:shadow-[12px_0_36px_rgba(0,0,0,0.65)]">
           {/* Top User Profile Card */}
           <div className="flex items-center gap-2">
             <Link

@@ -9,6 +9,8 @@ export default defineConfig({
       source: "src/neonFunction.js",
       env: {
         JWT_SECRET: { value: process.env.JWT_SECRET, required: true },
+        CORS_ORIGIN: { value: process.env.CORS_ORIGIN, required: false },
+        NEON_BRANCH: { value: process.env.NEON_BRANCH, required: false },
         RESEND_API_KEY: { value: process.env.RESEND_API_KEY, required: false },
         RESEND_FROM_EMAIL: { value: process.env.RESEND_FROM_EMAIL, required: false },
         FIREBASE_PROJECT_ID: { value: process.env.FIREBASE_PROJECT_ID, required: false },

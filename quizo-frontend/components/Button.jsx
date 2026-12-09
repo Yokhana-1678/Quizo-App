@@ -58,7 +58,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       onClick={handleClick}
-      className={`inline-flex items-center justify-center gap-2 font-semibold transition duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex items-center justify-center gap-2 font-semibold transition duration-150 active:scale-[0.98] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
         variants[variant] || variants.primary
       } ${sizes[size] || sizes.md} ${fullWidth ? "w-full" : ""} ${className}`}
       {...props}

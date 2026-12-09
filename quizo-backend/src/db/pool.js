@@ -47,6 +47,26 @@ export function query(text, params = []) {
   return pool.query(text, params);
 }
 
+/** Run a callback inside a PostgreSQL transaction with automatic rollback on error */
+export async function withTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Ignore rollback errors if connection already closed
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * Create a direct (non-pooled) Neon Postgres client using DATABASE_URL_UNPOOLED.
  * Best practice per Neon docs: always run schema migrations over the direct endpoint.
@@ -86,7 +106,7 @@ export function mapSessionRow(row) {
   const hostEntry = rawParticipants.find((p) => p?.isHost);
   const participants = rawParticipants.map((p) => {
     if (!p || typeof p !== "object") return p;
-    const { hostSecret: _ignored, ...safeParticipant } = p;
+    const { hostSecret: _ignored, email: _email, ...safeParticipant } = p;
     return safeParticipant;
   });
   return {

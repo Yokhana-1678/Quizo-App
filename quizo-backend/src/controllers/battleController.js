@@ -1,7 +1,8 @@
-import { query } from "../db/pool.js";
+import crypto from "node:crypto";
+import { query, withTransaction } from "../db/pool.js";
 import { resolveCurrentUser } from "../middleware/auth.js";
 import { generateSessionCode } from "../utils/crypto.js";
-import { HttpError, readJsonBody, sendJson } from "../utils/http.js";
+import { HttpError, readJsonBody, sendJson, toSafeInt } from "../utils/http.js";
 import { recordQuizStreakActivity } from "../utils/streak.js";
 
 const BATTLE_COLS =
@@ -63,8 +64,8 @@ export const battleController = {
     const { user } = await resolveCurrentUser(req);
     const title = String(body.title || "").trim();
     const hostName = String(body.hostName || "").trim() || user?.name || "Host";
-    const hostId = user?.id || `player_${Date.now()}`;
-    const timerSeconds = Math.max(10, Math.min(90, Number(body.timerSeconds || 25)));
+    const hostId = user?.id || `player_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const timerSeconds = toSafeInt(body.timerSeconds, 25, 10, 90);
 
     let questions = Array.isArray(body.questions) ? body.questions : [];
     // Allow starting a battle directly from an existing quiz session code
@@ -85,9 +86,6 @@ export const battleController = {
       throw new HttpError(400, "Add at least one question or select a quiz to create a battle.");
     }
 
-    const { rows: existing } = await query("SELECT code FROM quiz_battles");
-    const code = generateSessionCode(new Set(existing.map((r) => r.code)));
-
     const initialPlayers = [
       {
         id: hostId,
@@ -103,19 +101,33 @@ export const battleController = {
       },
     ];
 
-    const { rows } = await query(
-      `INSERT INTO quiz_battles
-         (code, title, host_id, host_name, status, timer_seconds, questions, players)
-       VALUES ($1, $2, $3, $4, 'waiting', $5, $6::jsonb, $7::jsonb)
-       RETURNING ${BATTLE_COLS}`,
-      [code, title, hostId, hostName, timerSeconds, JSON.stringify(questions), JSON.stringify(initialPlayers)]
-    );
+    let createdRow = null;
+    let code = "";
+    for (let attempt = 0; attempt < 10; attempt++) {
+      code = generateSessionCode();
+      try {
+        const { rows } = await query(
+          `INSERT INTO quiz_battles
+             (code, title, host_id, host_name, status, timer_seconds, questions, players)
+           VALUES ($1, $2, $3, $4, 'waiting', $5, $6::jsonb, $7::jsonb)
+           RETURNING ${BATTLE_COLS}`,
+          [code, title, hostId, hostName, timerSeconds, JSON.stringify(questions), JSON.stringify(initialPlayers)]
+        );
+        createdRow = rows[0];
+        break;
+      } catch (err) {
+        if (err?.code !== "23505") throw err;
+      }
+    }
+    if (!createdRow) {
+      throw new HttpError(500, "Could not generate a unique battle room code. Please retry.");
+    }
 
     await query(
       `INSERT INTO notifications (id, type, title, body, time_label, unread, action_code, action_type)
        VALUES ($1, 'live', $2, $3, 'Just now', TRUE, $4, 'battle')`,
       [
-        `n_btl_${Date.now()}`,
+        `n_btl_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
         `Quiz Battle Open — ${title}`,
         `${hostName} opened Battle Room ${code.slice(0, 3)} ${code.slice(3, 6)}. Challenge friends now!`,
         code,
@@ -123,7 +135,7 @@ export const battleController = {
     );
 
     return sendJson(res, 201, {
-      battle: mapBattleRow(rows[0]),
+      battle: mapBattleRow(createdRow),
       playerId: hostId,
     });
   },
@@ -133,70 +145,92 @@ export const battleController = {
     const body = await readJsonBody(req);
     const { user } = await resolveCurrentUser(req);
 
-    const { rows } = await query(
-      `SELECT ${BATTLE_COLS} FROM quiz_battles WHERE code = $1 LIMIT 1`,
-      [cleaned]
-    );
-    if (!rows[0]) {
-      throw new HttpError(404, `No Quiz Battle found for code ${cleaned || "—"}.`);
-    }
+    const { row, playerId } = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT ${BATTLE_COLS} FROM quiz_battles WHERE code = $1 FOR UPDATE`,
+        [cleaned]
+      );
+      if (!rows[0]) {
+        throw new HttpError(404, `No Quiz Battle found for code ${cleaned || "—"}.`);
+      }
 
-    const battle = rows[0];
-    if (battle.status === "finished") {
-      throw new HttpError(400, "This Quiz Battle has already finished.");
-    }
+      const battle = rows[0];
+      if (battle.status === "finished") {
+        throw new HttpError(400, "This Quiz Battle has already finished.");
+      }
 
-    const playerName = String(body.name || "").trim() || user?.name || "Challenger";
-    const players = Array.isArray(battle.players) ? [...battle.players] : [];
-    const existing = players.find(
-      (p) =>
-        (user?.id && p.id === user.id) ||
-        p.name.toLowerCase() === playerName.toLowerCase()
-    );
+      const playerName = String(body.name || "").trim() || user?.name || "Challenger";
+      const requestedId = String(body.playerId || "").trim();
+      const players = Array.isArray(battle.players) ? [...battle.players] : [];
+      const existing = players.find(
+        (p) => (user?.id && p.id === user.id) || (requestedId && p.id === requestedId)
+      );
 
-    let playerId;
-    if (existing) {
-      playerId = existing.id;
-    } else {
-      playerId = user?.id || `player_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      players.push({
-        id: playerId,
-        name: playerName,
-        isHost: false,
-        score: 0,
-        correctCount: 0,
-        answeredCount: 0,
-        streak: 0,
-        finished: false,
-        answeredIds: [],
-        joinedAt: Date.now(),
-      });
-    }
+      let nextPlayerId;
+      if (existing) {
+        nextPlayerId = existing.id;
+      } else {
+        nextPlayerId =
+          user?.id ||
+          requestedId ||
+          `player_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+        players.push({
+          id: nextPlayerId,
+          name: playerName,
+          isHost: false,
+          score: 0,
+          correctCount: 0,
+          answeredCount: 0,
+          streak: 0,
+          finished: false,
+          answeredIds: [],
+          joinedAt: Date.now(),
+        });
+      }
 
-    const updated = await query(
-      `UPDATE quiz_battles SET players = $1::jsonb WHERE code = $2 RETURNING ${BATTLE_COLS}`,
-      [JSON.stringify(players), cleaned]
-    );
+      const updated = await client.query(
+        `UPDATE quiz_battles SET players = $1::jsonb WHERE code = $2 RETURNING ${BATTLE_COLS}`,
+        [JSON.stringify(players), cleaned]
+      );
+      return { row: updated.rows[0], playerId: nextPlayerId };
+    });
 
     return sendJson(res, 200, {
-      battle: mapBattleRow(updated.rows[0]),
+      battle: mapBattleRow(row),
       playerId,
     });
   },
 
-  async start(_req, res, params) {
+  async start(req, res, params) {
     const cleaned = String(params.code || "").replace(/\D/g, "");
+    const body = await readJsonBody(req);
+    const { user } = await resolveCurrentUser(req);
+    const callerId = String(user?.id || body.playerId || "").trim();
+
+    const { rows: existingRows } = await query(
+      `SELECT ${BATTLE_COLS} FROM quiz_battles WHERE code = $1 LIMIT 1`,
+      [cleaned]
+    );
+    if (!existingRows[0]) {
+      throw new HttpError(404, "Quiz Battle room not found.");
+    }
+
+    const existing = existingRows[0];
+    if (existing.status === "finished") {
+      throw new HttpError(400, "This Quiz Battle has already finished.");
+    }
+    if (existing.host_id && callerId !== existing.host_id) {
+      throw new HttpError(403, "Only the battle host can start the battle.");
+    }
+
     const { rows } = await query(
       `UPDATE quiz_battles
        SET status = 'live', started_at = COALESCE(started_at, NOW())
-       WHERE code = $1
+       WHERE code = $1 AND status <> 'finished'
        RETURNING ${BATTLE_COLS}`,
       [cleaned]
     );
-    if (!rows[0]) {
-      throw new HttpError(404, "Quiz Battle room not found.");
-    }
-    return sendJson(res, 200, mapBattleRow(rows[0]));
+    return sendJson(res, 200, mapBattleRow(rows[0] || existing));
   },
 
   async submitAnswer(req, res, params) {
@@ -204,94 +238,97 @@ export const battleController = {
     const body = await readJsonBody(req);
     const { user } = await resolveCurrentUser(req);
 
-    const { rows } = await query(
-      `SELECT ${BATTLE_COLS} FROM quiz_battles WHERE code = $1 LIMIT 1`,
-      [cleaned]
-    );
-    if (!rows[0]) {
-      throw new HttpError(404, "Quiz Battle room not found.");
-    }
+    const outcome = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT ${BATTLE_COLS} FROM quiz_battles WHERE code = $1 FOR UPDATE`,
+        [cleaned]
+      );
+      if (!rows[0]) {
+        throw new HttpError(404, "Quiz Battle room not found.");
+      }
 
-    const battle = rows[0];
-    const questions = Array.isArray(battle.questions) ? battle.questions : [];
-    const qIndex = Number(body.questionIndex ?? 0);
-    const question = questions[qIndex];
-    if (!question) {
-      throw new HttpError(400, "Invalid question index.");
-    }
+      const battle = rows[0];
+      if (battle.status === "finished") {
+        throw new HttpError(400, "This Quiz Battle has already finished.");
+      }
 
-    const playerId = String(body.playerId || user?.id || "").trim();
-    const playerName = String(body.playerName || user?.name || "Player").trim();
-    const selectedIndex = body.selectedIndex === null || body.selectedIndex === undefined
-      ? null
-      : Number(body.selectedIndex);
-    const remainingSeconds = Math.max(0, Number(body.remainingSeconds || 0));
+      const questions = Array.isArray(battle.questions) ? battle.questions : [];
+      const qIndex = toSafeInt(body.questionIndex, -1, 0, Math.max(0, questions.length - 1));
+      const question = questions[qIndex];
+      if (!question) {
+        throw new HttpError(400, "Invalid question index.");
+      }
 
-    const isCorrect = selectedIndex !== null && selectedIndex === Number(question.correctIndex);
-    const qKey = String(question.id || `q_${qIndex}`);
+      const playerId = String(body.playerId || user?.id || "").trim();
+      const selectedIndex =
+        body.selectedIndex === null || body.selectedIndex === undefined
+          ? null
+          : toSafeInt(body.selectedIndex, -1, 0, 10);
+      const maxTimer = toSafeInt(battle.timer_seconds, 25, 10, 90);
+      const remainingSeconds = toSafeInt(body.remainingSeconds, 0, 0, maxTimer);
 
-    const players = Array.isArray(battle.players) ? [...battle.players] : [];
-    let playerIdx = players.findIndex(
-      (p) => (playerId && p.id === playerId) || p.name.toLowerCase() === playerName.toLowerCase()
-    );
+      const isCorrect = selectedIndex !== null && selectedIndex === Number(question.correctIndex);
+      const qKey = String(question.id || `q_${qIndex}`);
 
-    if (playerIdx === -1) {
-      players.push({
-        id: playerId || `player_${Date.now()}`,
-        name: playerName,
-        isHost: false,
-        score: 0,
-        correctCount: 0,
-        answeredCount: 0,
-        streak: 0,
-        finished: false,
-        answeredIds: [],
-        joinedAt: Date.now(),
-      });
-      playerIdx = players.length - 1;
-    }
+      const players = Array.isArray(battle.players) ? [...battle.players] : [];
+      const playerIdx = players.findIndex((p) => playerId && p.id === playerId);
+      if (playerIdx === -1) {
+        throw new HttpError(403, "You must join this Quiz Battle before submitting answers.");
+      }
 
-    const target = { ...players[playerIdx] };
-    const answeredIds = Array.isArray(target.answeredIds) ? [...target.answeredIds] : [];
-    let earned = 0;
+      const target = { ...players[playerIdx] };
+      const answeredIds = Array.isArray(target.answeredIds) ? [...target.answeredIds] : [];
+      let earned = 0;
 
-    if (!answeredIds.includes(qKey)) {
-      answeredIds.push(qKey);
-      const nextStreak = isCorrect ? (target.streak || 0) + 1 : 0;
-      earned = isCorrect ? 100 + Math.round(remainingSeconds * 5) + (nextStreak >= 2 ? 25 : 0) : 0;
-      target.score = (target.score || 0) + earned;
-      target.correctCount = (target.correctCount || 0) + (isCorrect ? 1 : 0);
-      target.streak = nextStreak;
-      target.answeredCount = answeredIds.length;
-      target.answeredIds = answeredIds;
-      target.finished = answeredIds.length >= questions.length;
-      players[playerIdx] = target;
-    }
+      if (!answeredIds.includes(qKey)) {
+        answeredIds.push(qKey);
+        const nextStreak = isCorrect ? (target.streak || 0) + 1 : 0;
+        earned = isCorrect ? 100 + Math.round(remainingSeconds * 5) + (nextStreak >= 2 ? 25 : 0) : 0;
+        target.score = (target.score || 0) + earned;
+        target.correctCount = (target.correctCount || 0) + (isCorrect ? 1 : 0);
+        target.streak = nextStreak;
+        target.answeredCount = answeredIds.length;
+        target.answeredIds = answeredIds;
+        target.finished = answeredIds.length >= questions.length;
+        players[playerIdx] = target;
+      }
 
-    const allFinished = players.length > 0 && players.every((p) => p.finished);
-    const ranked = rankPlayers(players);
-    const nextStatus = allFinished ? "finished" : battle.status === "waiting" ? "live" : battle.status;
-    const winnerName = allFinished ? ranked[0]?.name || "" : battle.winner_name || "";
+      const allFinished = players.length > 0 && players.every((p) => p.finished);
+      const ranked = rankPlayers(players);
+      const nextStatus = allFinished ? "finished" : battle.status === "waiting" ? "live" : battle.status;
+      const winnerName = allFinished ? ranked[0]?.name || "" : battle.winner_name || "";
 
-    const updated = await query(
-      `UPDATE quiz_battles
-       SET players = $1::jsonb, status = $2, winner_name = $3, started_at = COALESCE(started_at, NOW())
-       WHERE code = $4
-       RETURNING ${BATTLE_COLS}`,
-      [JSON.stringify(players), nextStatus, winnerName, cleaned]
-    );
+      const updated = await client.query(
+        `UPDATE quiz_battles
+         SET players = $1::jsonb, status = $2, winner_name = $3, started_at = COALESCE(started_at, NOW())
+         WHERE code = $4
+         RETURNING ${BATTLE_COLS}`,
+        [JSON.stringify(players), nextStatus, winnerName, cleaned]
+      );
 
-    // Update streak & award Battle Champion badge if finished #1
-    if (user?.id && target.finished) {
-      let nextStats = recordQuizStreakActivity(user.stats || {});
+      return {
+        isCorrect,
+        earned,
+        correctIndex: Number(question.correctIndex),
+        row: updated.rows[0],
+        target,
+        allFinished,
+        winner: allFinished ? ranked[0] : null,
+      };
+    });
+
+    // Update current user's streak & lastScore on finish
+    if (user?.id && outcome.target.finished) {
+      const { daysUntilExpiry: _d, streakStatus: _s, ...rawStats } = user.stats || {};
+      let nextStats = recordQuizStreakActivity(rawStats);
       const badges = new Set(Array.isArray(nextStats.badges) ? nextStats.badges : []);
-      if (ranked[0]?.id === user.id) {
+      if (outcome.allFinished && outcome.winner?.id === user.id) {
         badges.add("battle_victor");
       }
       nextStats = {
         ...nextStats,
         badges: Array.from(badges),
-        lastScore: target.score,
+        lastScore: outcome.target.score,
       };
       await query("UPDATE users SET stats = $1::jsonb WHERE id = $2", [
         JSON.stringify(nextStats),
@@ -299,11 +336,28 @@ export const battleController = {
       ]);
     }
 
+    // If battle just finished and the winner is another registered user, award them battle_victor too
+    if (outcome.allFinished && outcome.winner?.id && outcome.winner.id !== user?.id) {
+      const { rows: winnerRows } = await query(
+        "SELECT id, stats FROM users WHERE id = $1 LIMIT 1",
+        [outcome.winner.id]
+      );
+      if (winnerRows[0]) {
+        const wStats = winnerRows[0].stats || {};
+        const badges = new Set(Array.isArray(wStats.badges) ? wStats.badges : []);
+        badges.add("battle_victor");
+        await query("UPDATE users SET stats = $1::jsonb WHERE id = $2", [
+          JSON.stringify({ ...wStats, badges: Array.from(badges) }),
+          winnerRows[0].id,
+        ]);
+      }
+    }
+
     return sendJson(res, 200, {
-      isCorrect,
-      earned,
-      correctIndex: Number(question.correctIndex),
-      battle: mapBattleRow(updated.rows[0]),
+      isCorrect: outcome.isCorrect,
+      earned: outcome.earned,
+      correctIndex: outcome.correctIndex,
+      battle: mapBattleRow(outcome.row),
     });
   },
 };

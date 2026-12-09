@@ -27,7 +27,7 @@ export function BottomNav() {
   };
 
   return (
-    <div className="pointer-events-none fixed bottom-0 left-1/2 z-40 w-full max-w-107.5 -translate-x-1/2 px-3 pb-3 safe-bottom">
+    <div className="pointer-events-none fixed bottom-0 left-1/2 z-40 w-full max-w-107.5 -translate-x-1/2 px-3 safe-bottom">
       <nav
         aria-label="Primary navigation"
         className="pointer-events-auto relative grid grid-cols-5 items-center rounded-full border border-[#E8EEF7] bg-white/98 px-2 py-1.5 shadow-[0_10px_30px_rgba(15,31,77,0.13)] backdrop-blur-md dark:border-[#2A3654] dark:bg-[#161C2E]/98 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
@@ -90,7 +90,7 @@ function NavItem({ href, icon: Icon, label, active, filledWhenActive = false }) 
         className={`h-5.5 w-5.5 transition-colors ${
           active
             ? filledWhenActive
-              ? "fill-[#FF7A00] stroke-[#FF7A00] stroke-[2]"
+              ? "fill-[#FF7A00] stroke-[#FF7A00] stroke-2"
               : "stroke-[#FF7A00] stroke-[2.3]"
             : "stroke-current stroke-[1.9]"
         }`}

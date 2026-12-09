@@ -39,7 +39,7 @@ export function ToggleSwitch({
         aria-label={label}
         onClick={handleToggle}
         className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#113B8B] ${
-          checked ? "bg-[#0A1D4D]" : "bg-switch-off"
+          checked ? "bg-[#0A1D4D] dark:bg-[#FF7A00]" : "bg-switch-off"
         }`}
       >
         <span

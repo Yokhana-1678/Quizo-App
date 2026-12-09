@@ -1,5 +1,14 @@
 import { env } from "../config/env.js";
 
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Dispatch a real 4-digit Forgot Password reset code to the user's email inbox via Resend.
  * All credentials (RESEND_API_KEY, RESEND_FROM_EMAIL) stay strictly server-side.
@@ -16,9 +25,13 @@ export async function sendResetCodeEmail(toEmail, code, recipientName = "") {
   }
 
   const fromEmail = env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
-  const greeting = recipientName ? `Hi ${recipientName},` : "Hi,";
+  const cleanName = String(recipientName || "").trim();
+  const greetingText = cleanName ? `Hi ${cleanName},` : "Hi,";
+  const greetingHtml = cleanName ? `Hi ${escapeHtml(cleanName)},` : "Hi,";
+  const safeCodeHtml = escapeHtml(code);
+
   const textBody = [
-    `${greeting}`,
+    `${greetingText}`,
     "",
     `Your Quizo 4-digit password reset code is: ${code}`,
     "",
@@ -32,16 +45,19 @@ export async function sendResetCodeEmail(toEmail, code, recipientName = "") {
         Quizo <span style="color: #FF7A00;">•</span> Password Reset
       </div>
       <p style="margin: 0 0 16px; color: #5C687C; font-size: 14px; line-height: 1.6;">
-        ${greeting} Enter the 4-digit verification code below in the Quizo app to reset your password.
+        ${greetingHtml} Enter the 4-digit verification code below in the Quizo app to reset your password.
       </p>
       <div style="background: #FFFFFF; border: 1px solid #D2DEEE; border-radius: 16px; padding: 20px; text-align: center; letter-spacing: 12px; font-size: 34px; font-weight: 800; color: #0B2154;">
-        ${code}
+        ${safeCodeHtml}
       </div>
       <p style="margin: 16px 0 0; color: #7A869A; font-size: 12px; line-height: 1.5;">
         This code expires in <strong>5 minutes</strong>. If you did not request a password reset, you can safely ignore this email.
       </p>
     </div>
   `;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -57,6 +73,7 @@ export async function sendResetCodeEmail(toEmail, code, recipientName = "") {
         html: htmlBody,
         text: textBody,
       }),
+      signal: controller.signal,
     });
 
     const data = await res.json().catch(() => ({}));
@@ -78,5 +95,7 @@ export async function sendResetCodeEmail(toEmail, code, recipientName = "") {
       provider: "resend",
       reason: "Network error contacting Resend email service. Please try again.",
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

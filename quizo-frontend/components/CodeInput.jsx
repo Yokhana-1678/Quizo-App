@@ -14,7 +14,6 @@ export function CodeInput({
   value = "",
   onChange,
   length = 6,
-  variant = "highlighted",
   error = "",
   disabled = false,
   onComplete,
@@ -90,13 +89,6 @@ export function CodeInput({
     refs.current[focusIdx]?.focus();
   };
 
-  const isHighlighted = variant === "highlighted";
-  const boxStyle = isHighlighted
-    ? "home-code-box"
-    : variant === "lime"
-      ? "quizo-code-lime shadow-sm"
-      : "quizo-code-surface";
-
   return (
     <div className="w-full">
       <div
@@ -120,15 +112,9 @@ export function CodeInput({
             onChange={(e) => handleChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onFocus={(e) => e.target.select()}
-            className={
-              isHighlighted
-                ? `num-tabular h-14 w-full text-center text-[22px] font-bold sm:text-[24px] focus:outline-none ${boxStyle} ${
-                    digit ? "is-filled" : ""
-                  } ${error ? "is-error" : ""}`
-                : `num-tabular h-13 w-full rounded-xl border text-center text-[20px] font-bold transition duration-150 focus:outline-none ${boxStyle} ${
-                    error ? "quizo-code-error" : ""
-                  }`
-            }
+            className={`num-tabular h-13 w-full rounded-xl border text-center text-[20px] font-bold transition duration-150 focus:outline-none quizo-code-surface ${
+              error ? "quizo-code-error" : ""
+            }`}
           />
         ))}
       </div>
