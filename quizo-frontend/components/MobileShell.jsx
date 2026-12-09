@@ -33,15 +33,12 @@ export function MobileShell({
     () => ({ openDrawer, closeDrawer, hasDrawer: showNav }),
     [openDrawer, closeDrawer, showNav]
   );
-  const hasCustomBg = /(?:^|\s)bg-/.test(className);
 
   return (
     <SideNavContext.Provider value={contextValue}>
       <div className="min-h-dvh w-full bg-canvas sm:flex sm:justify-center sm:bg-frame-backdrop">
         <div
-          className={`relative flex min-h-dvh w-full max-w-107.5 flex-col overflow-x-hidden text-ink sm:border-x sm:border-border-subtle sm:shadow-float ${
-            hasCustomBg ? "" : "bg-canvas"
-          } ${className}`}
+          className={`relative flex min-h-dvh w-full max-w-107.5 flex-col overflow-x-hidden bg-canvas text-ink sm:border-x sm:border-border-subtle sm:shadow-float ${className}`}
         >
           <main className={`flex-1 ${showNav ? "pb-32" : "safe-bottom"} ${contentClassName}`}>
             {children}

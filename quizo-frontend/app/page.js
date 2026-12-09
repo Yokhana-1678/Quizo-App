@@ -51,7 +51,7 @@ export default function SplashPage() {
   }, []);
 
   return (
-    <MobileShell className="bg-auth">
+    <MobileShell>
       <div className="relative flex min-h-dvh flex-col items-center justify-between overflow-hidden pt-[max(3.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         <AuthBackdrop />
 
