@@ -4,10 +4,11 @@
 
 Quizo is an interactive quiz and polling application designed to make learning, knowledge sharing, and assessments more engaging. It provides users with a platform to create quizzes, participate in quizzes, explore topics, and track their performance.
 
-- Live Web App (Netlify): https://quizo-app-live.netlify.app
+- **Live Web App (Netlify):** https://quizo-app-live.netlify.app
+- **Login / Sign Up:** https://quizo-app-live.netlify.app/auth/?tab=login
+- **Direct Android APK Download (v1.1):** https://github.com/Yokhana-1678/Quizo-App/raw/main/Quizo.apk
+- **Live Backend API Health (Neon Functions):** https://br-purple-snow-bigxx7g7-quizoapi.compute.c-5.ap-southeast-1.aws.neon.tech/api/health
 - **Repository:** https://github.com/Yokhana-1678/Quizo-App
-- Direct Phone Download (GitHub): https://github.com/Yokhana-1678/Quizo-App/raw/main/Quizo.apk
-- login Authentication: (https://quizo-app-live.netlify.app/auth/?tab=login
 
 ---
 ## App Features
@@ -37,7 +38,7 @@ Quizo is an interactive quiz and polling application designed to make learning, 
   - Create custom quizzes & live polls (manual or generated from topics/PDFs) and share via 6-digit join codes or QR codes.
   - Real-time lobby, countdown timers, review explanations, saved bookmarks, session history, and leaderboards.
 - **Daily Challenges, Streaks & Quiz Battles**
-  - Daily quiz challenges with bonus points, 7-day streak tracking, daily reminder notifications, and live head-to-head Quiz Battles.
+  - Daily quiz challenges with bonus points, 7-day streak tracking, native daily phone notifications (via `@capacitor/local-notifications` with Android `AlarmManager` & reboot restore), and live head-to-head Quiz Battles.
 - **Web + Android Mobile App**
   - Responsive mobile-first UI exported statically for **Netlify** and packaged as a native **Android APK** via **Capacitor**.
 
@@ -48,7 +49,7 @@ Quizo is an interactive quiz and polling application designed to make learning, 
 | Layer | Technologies |
 |---|---|
 | **Frontend** | Next.js 16 (App Router, static export), React 19, Tailwind CSS 4, Lucide Icons |
-| **Mobile** | Capacitor 9 (`@capacitor/core`, `@capacitor/android`) |
+| **Mobile** | Capacitor 9 (`@capacitor/core`, `@capacitor/android`, `@capacitor/local-notifications`) |
 | **Auth & Cloud** | Firebase Authentication, Cloud Firestore, Firebase Analytics |
 | **Backend API** | Node.js (ESM), Neon Functions (`@neon/functions`, `@neon/config`) |
 | **Database** | Neon Lakebase PostgreSQL (`pg`) |
