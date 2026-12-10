@@ -47,6 +47,19 @@
   --token-home-sage: #edf4dc;
   --token-home-orange: #ff7a00;
   --token-home-orange-hover: #ea6c00;
+  --token-warm-banner-border: #fde2c4;
+  --token-warm-banner-from: #fff5e6;
+  --token-warm-banner-via: #fff9f0;
+  --token-warm-banner-to: #fff0db;
+  --token-warm-banner-to-alt: #fff1dd;
+  --token-warm-divider: #e8d5bc;
+  --token-streak-ink: #c25e00;
+  --token-streak-ink-strong: #f56e00;
+  --token-toggle-off-bg: #cbd5e1;
+  --token-toggle-off-ink: #475569;
+  --token-saved-icon-bg: #0a1d4d;
+  --token-navy-accent-ink: #1e3a8a;
+  --token-phone-icon-ink: #1e3a8a;
 
   /* Action & Interactive States (Deep Midnight Navy replacing old dark purple) */
   --token-action-primary: #0a1d4d;
@@ -137,6 +150,19 @@
   --token-home-sage: rgba(148, 226, 0, 0.12);
   --token-home-orange: #ff8a1f;
   --token-home-orange-hover: #f57a0a;
+  --token-warm-banner-border: rgba(255, 122, 0, 0.3);
+  --token-warm-banner-from: #261d15;
+  --token-warm-banner-via: #221a14;
+  --token-warm-banner-to: #291e14;
+  --token-warm-banner-to-alt: #291e14;
+  --token-warm-divider: rgba(255, 255, 255, 0.15);
+  --token-streak-ink: #fdba74;
+  --token-streak-ink-strong: #fdba74;
+  --token-toggle-off-bg: #334155;
+  --token-toggle-off-ink: #e2e8f0;
+  --token-saved-icon-bg: #2563eb;
+  --token-navy-accent-ink: #93c5fd;
+  --token-phone-icon-ink: #60a5fa;
 
   --token-action-primary: #3b6fd8;
   --token-action-primary-hover: #2f60c4;
@@ -224,6 +250,19 @@
   --color-home-sage: var(--token-home-sage);
   --color-home-orange: var(--token-home-orange);
   --color-home-orange-hover: var(--token-home-orange-hover);
+  --color-warm-banner-border: var(--token-warm-banner-border);
+  --color-warm-banner-from: var(--token-warm-banner-from);
+  --color-warm-banner-via: var(--token-warm-banner-via);
+  --color-warm-banner-to: var(--token-warm-banner-to);
+  --color-warm-banner-to-alt: var(--token-warm-banner-to-alt);
+  --color-warm-divider: var(--token-warm-divider);
+  --color-streak-ink: var(--token-streak-ink);
+  --color-streak-ink-strong: var(--token-streak-ink-strong);
+  --color-toggle-off-bg: var(--token-toggle-off-bg);
+  --color-toggle-off-ink: var(--token-toggle-off-ink);
+  --color-saved-icon-bg: var(--token-saved-icon-bg);
+  --color-navy-accent-ink: var(--token-navy-accent-ink);
+  --color-phone-icon-ink: var(--token-phone-icon-ink);
 
   --color-action-primary: var(--token-action-primary);
   --color-action-primary-hover: var(--token-action-primary-hover);
@@ -326,6 +365,21 @@
   .quizo-code-surface.quizo-code-error,
   .quizo-code-surface.quizo-code-error:focus {
     border-color: var(--token-error);
+  }
+
+  .quizo-btn-cursor {
+    cursor: pointer;
+  }
+  .quizo-btn-cursor:disabled {
+    cursor: not-allowed;
+  }
+
+  .quizo-time-input {
+    border-color: var(--token-border-subtle);
+  }
+  .quizo-time-input:focus {
+    border-color: #ff7a00;
+    outline: none;
   }
 }
 

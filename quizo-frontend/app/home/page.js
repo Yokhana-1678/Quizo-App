@@ -533,7 +533,7 @@ function HomeContent() {
               setStreakModalOpen(true);
             }}
             aria-label="Open Current Streak details"
-            className="mt-2.5 flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#FDE2C4] bg-linear-to-r from-[#FFF5E6] via-[#FFF9F0] to-[#FFF0DB] px-3.5 py-2.5 text-left shadow-[0_2px_10px_rgba(255,122,0,0.08)] transition hover:brightness-[0.99] active:scale-[0.99] dark:border-[#FF7A00]/30 dark:from-[#261D15] dark:via-[#221A14] dark:to-[#291E14]"
+            className="mt-2.5 flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-warm-banner-border bg-linear-to-r from-warm-banner-from via-warm-banner-via to-warm-banner-to px-3.5 py-2.5 text-left shadow-[0_2px_10px_rgba(255,122,0,0.08)] transition hover:brightness-[0.99] active:scale-[0.99]"
           >
             <div className="flex items-center gap-2.5">
               <StreakFlameIcon active={currentStreakDays > 0} />
@@ -553,7 +553,7 @@ function HomeContent() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="num-tabular rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-bold text-[#C25E00] shadow-xs dark:text-[#FDBA74]">
+              <span className="num-tabular rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-bold text-streak-ink shadow-xs">
                 {streakStatus === "active"
                   ? `${daysUntilExpiry}d left`
                   : streakStatus === "expiring_soon"
@@ -629,7 +629,7 @@ function HomeContent() {
             <button
               type="submit"
               disabled={joining}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(255,122,0,0.32)] transition duration-150 hover:bg-home-orange-hover active:scale-[0.98] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+              className="quizo-btn-cursor flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(255,122,0,0.32)] transition duration-150 hover:bg-home-orange-hover active:scale-[0.98] disabled:opacity-60"
             >
               <span>{joining ? "Joining Room..." : "Join Live Session"}</span>
               <ArrowRight className="h-4.5 w-4.5" />
@@ -720,7 +720,7 @@ function HomeContent() {
           </button>
 
           {/* Daily Reminder Banner */}
-          <div className="flex items-center gap-3 rounded-2xl border border-[#FDE2C4] bg-linear-to-r from-[#FFF5E6] via-[#FFF9F0] to-[#FFF1DD] px-3.5 py-3 shadow-[0_2px_10px_rgba(255,122,0,0.08)] dark:border-[#FF7A00]/30 dark:from-[#261D15] dark:via-[#221A14] dark:to-[#291E14]">
+          <div className="flex items-center gap-3 rounded-2xl border border-warm-banner-border bg-linear-to-r from-warm-banner-from via-warm-banner-via to-warm-banner-to-alt px-3.5 py-3 shadow-[0_2px_10px_rgba(255,122,0,0.08)]">
             <button
               type="button"
               onClick={() => {
@@ -735,7 +735,7 @@ function HomeContent() {
             >
               <DailyReminderBellIcon active={reminder.enabled} />
 
-              <span aria-hidden="true" className="h-9 w-px shrink-0 bg-[#E8D5BC] dark:bg-white/15" />
+              <span aria-hidden="true" className="h-9 w-px shrink-0 bg-warm-divider" />
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-extrabold leading-tight text-ink">
@@ -759,14 +759,14 @@ function HomeContent() {
               className={`relative inline-flex h-8 w-16 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 ${
                 reminder.enabled
                   ? "bg-[#FF7A00] shadow-[0_3px_10px_rgba(255,122,0,0.32)]"
-                  : "bg-[#CBD5E1] dark:bg-[#334155]"
+                  : "bg-toggle-off-bg"
               }`}
             >
               <span
                 className={`pointer-events-none select-none text-[10.5px] font-extrabold tracking-wide transition-all duration-200 ${
                   reminder.enabled
                     ? "ml-2 text-white"
-                    : "ml-auto mr-2 text-[#475569] dark:text-[#E2E8F0]"
+                    : "ml-auto mr-2 text-toggle-off-ink"
                 }`}
               >
                 {reminder.enabled ? "ON" : "OFF"}
@@ -862,10 +862,10 @@ function HomeContent() {
               className="space-y-2"
             >
               <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0A1D4D] text-white shadow-xs dark:bg-[#2563EB]">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-saved-icon-bg text-white shadow-xs">
                   <Bookmark className="h-5 w-5" />
                 </span>
-                <span className="num-tabular rounded-full bg-surface px-2 py-0.5 text-[11px] font-extrabold text-[#1E3A8A] dark:text-[#93C5FD]">
+                <span className="num-tabular rounded-full bg-surface px-2 py-0.5 text-[11px] font-extrabold text-navy-accent-ink">
                   {savedCount}
                 </span>
               </div>
@@ -981,7 +981,7 @@ function HomeContent() {
                                 router.push(`/create?edit=${session.code}`);
                               }}
                               aria-label={`Edit ${session.title}`}
-                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border-subtle bg-surface/95 px-2.5 text-[11px] font-bold text-[#1E3A8A] shadow-xs transition hover:bg-surface active:scale-95 dark:text-[#93C5FD]"
+                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border-subtle bg-surface/95 px-2.5 text-[11px] font-bold text-navy-accent-ink shadow-xs transition hover:bg-surface active:scale-95"
                             >
                               <Pencil className="h-3 w-3" />
                               <span>Edit</span>
@@ -1134,7 +1134,7 @@ function HomeContent() {
               <button
                 type="submit"
                 disabled={joining}
-                className="flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition hover:bg-home-orange-hover active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                className="quizo-btn-cursor flex min-h-12.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[15px] font-extrabold text-white shadow-[0_8px_20px_rgba(255,122,0,0.35)] transition hover:bg-home-orange-hover active:scale-[0.985] disabled:opacity-60"
               >
                 <span>{joining ? "Joining Session..." : "Join Live Session"}</span>
                 <ArrowRight className="h-4.5 w-4.5" />
@@ -1165,7 +1165,7 @@ function HomeContent() {
         title="Current Streak"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#FDE2C4] bg-linear-to-r from-[#FFF5E6] to-[#FFF0DB] p-4 dark:border-[#FF7A00]/30 dark:from-[#261D15] dark:to-[#291E14]">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-warm-banner-border bg-linear-to-r from-warm-banner-from to-warm-banner-to p-4">
             <div className="flex items-center gap-3">
               <StreakFlameIcon active={currentStreakDays > 0} size="lg" />
               <div>
@@ -1176,7 +1176,7 @@ function HomeContent() {
               </div>
             </div>
             <div className="rounded-xl bg-surface/90 px-3 py-2 text-right shadow-xs">
-              <p className="num-tabular text-[16px] font-extrabold text-[#F56E00] dark:text-[#FDBA74]">
+              <p className="num-tabular text-[16px] font-extrabold text-streak-ink-strong">
                 {longestStreakDays}
               </p>
               <p className="text-[10.5px] font-semibold text-ink-secondary">Best Streak</p>
@@ -1260,7 +1260,7 @@ function HomeContent() {
               type="button"
               disabled={clearingSessions}
               onClick={handleClearAllSessions}
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#DC2626] px-4 text-[13.5px] font-bold text-white transition hover:brightness-95 enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+              className="quizo-btn-cursor flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#DC2626] px-4 text-[13.5px] font-bold text-white transition hover:brightness-95 disabled:opacity-60"
             >
               {clearingSessions ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1280,7 +1280,7 @@ function HomeContent() {
         title="Daily Reminder Settings"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#FDE2C4] bg-linear-to-r from-[#FFF5E6] to-[#FFF0DB] p-3.5 dark:border-[#FF7A00]/30 dark:from-[#261D15] dark:to-[#291E14]">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-warm-banner-border bg-linear-to-r from-warm-banner-from to-warm-banner-to p-3.5">
             <div className="flex items-center gap-2.5">
               <DailyReminderBellIcon active={reminder.enabled} />
               <div>
@@ -1306,14 +1306,14 @@ function HomeContent() {
               }
               onClick={handleToggleDailyReminder}
               className={`relative inline-flex h-8 w-16 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 ${
-                reminder.enabled ? "bg-[#FF7A00]" : "bg-[#CBD5E1] dark:bg-[#334155]"
+                reminder.enabled ? "bg-[#FF7A00]" : "bg-toggle-off-bg"
               }`}
             >
               <span
                 className={`pointer-events-none select-none text-[10.5px] font-extrabold ${
                   reminder.enabled
                     ? "ml-2 text-white"
-                    : "ml-auto mr-2 text-[#475569] dark:text-[#E2E8F0]"
+                    : "ml-auto mr-2 text-toggle-off-ink"
                 }`}
               >
                 {reminder.enabled ? "ON" : "OFF"}
@@ -1343,7 +1343,7 @@ function HomeContent() {
               type="time"
               value={reminder.time}
               onChange={(e) => handleUpdateReminderOption({ time: e.target.value })}
-              className="num-tabular rounded-xl border border-border-subtle bg-subtle px-2.5 py-1.5 text-[13px] font-bold text-ink focus:border-[#FF7A00] focus:outline-none"
+              className="quizo-time-input num-tabular rounded-xl border bg-subtle px-2.5 py-1.5 text-[13px] font-bold text-ink"
             />
           </div>
 
@@ -1386,7 +1386,7 @@ function HomeContent() {
           {/* Phone Notification Permission Status */}
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-subtle/60 px-3.5 py-2.5 text-[12px]">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary">
-              <Smartphone className="h-4 w-4 text-[#1E3A8A] dark:text-[#60A5FA]" />
+              <Smartphone className="h-4 w-4 text-phone-icon-ink" />
               Phone Permission
             </span>
             <span
@@ -1418,7 +1418,7 @@ function HomeContent() {
               type="button"
               disabled={sendingTestNotif}
               onClick={handleSendTestReminder}
-              className="flex min-h-11.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[14px] font-bold text-white shadow-[0_6px_16px_rgba(255,122,0,0.3)] transition hover:bg-home-orange-hover active:scale-[0.985] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+              className="quizo-btn-cursor flex min-h-11.5 w-full items-center justify-center gap-2 rounded-full bg-home-orange px-5 text-[14px] font-bold text-white shadow-[0_6px_16px_rgba(255,122,0,0.3)] transition hover:bg-home-orange-hover active:scale-[0.985] disabled:opacity-60"
             >
               <Send className="h-4 w-4" />
               <span>{sendingTestNotif ? "Sending..." : "Send Test Phone Notification"}</span>
